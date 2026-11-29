@@ -108,3 +108,47 @@ results = hp.interaction(
 are handled by the existing interaction analysis complete-case processing.
 
 For large genotype files, use `variants=[...]` to select specific variants and reduce memory usage. Apply imputation quality and other QC filters beforehand, as `read_genotype()` does not perform automatic QC filtering.
+
+
+## Preparing HLA data for your own model
+
+Use `hp.model_dataframe()` to combine selected dosages with your covariates and
+phenotype, ready for statsmodels, sklearn or your preferred modelling library.
+
+```python
+model_df = hp.model_dataframe(
+    hladat,
+    kind="AA",
+    select={"DRB1": {"11": "V", "71": "R"}},
+    covar=covar,
+    y=pheno[2],
+)
+```
+
+For `kind="AA"`, choose one residue per position across any number of genes.
+You can also supply a list of full residue marker IDs from `hladat.AA.info.index`.
+For `kind="HLA"`, supply a list of allele IDs from `hladat.HLA.info`'s AA_ID columns; there is no
+limit on alleles per gene.
+
+For motifs, build and inspect each gene's output first, then choose one sequence
+per gene:
+
+```python
+drb1 = hp.mapped_aa_motif(hladat, "DRB1", (11, 13, 71))
+print(drb1.AA.info["MOTIF"])
+
+model_df = hp.model_dataframe(
+    {"DRB1": drb1},
+    kind="motif",
+    select={"DRB1": "LFR"},
+    covar=covar,
+    y=pheno[2],
+)
+```
+
+Add other genes to both dictionaries to combine their selected motifs. Built
+motif dataframes returned with `output="dataframe"` work too.
+
+Samples are matched by IID, using the shared samples by default. Use
+`samples="union"` to keep all sample IDs, or `dropna=True` to remove incomplete
+rows. 
