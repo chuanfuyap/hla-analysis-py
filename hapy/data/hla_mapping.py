@@ -501,7 +501,7 @@ def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=True,
     if output == "dataframe":
         converted = frame
     else:
-        from .hla_dosage import _as_hladata
-        converted = _as_hladata(frame, motifs=True, mapping=mapping)
+        from .hla_dosage import _to_hladata
+        converted = _to_hladata(frame, motifs=True, mapping=mapping)
     report.finish(frame, motifs=True)
     return converted

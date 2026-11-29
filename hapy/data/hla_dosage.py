@@ -77,7 +77,7 @@ def _prepare_allele_dosages(dosages, reference, gene, allele_axis, sum_tolerance
     return X, complete, sample_ids, names, sequences, reference, gene
 
 
-def _resolved_panels(dosages, gene, allele_axis, sum_tolerance):
+def _resolve_gene_dosages(dosages, gene, allele_axis, sum_tolerance):
     """Orient the input and resolve overlapping dosage markers per gene."""
     if not isinstance(dosages, pd.DataFrame):
         raise TypeError("dosages must be a pandas DataFrame.")
@@ -112,7 +112,7 @@ def _check_output(output):
         raise ValueError("output must be 'hladata' or 'dataframe'.")
 
 
-def _as_hladata(frame, reference=None, *, motifs=False, mapping=None):
+def _to_hladata(frame, reference=None, *, motifs=False, mapping=None):
     """Create an HLAdata object from an amino-acid or motif dosage table."""
     from .HLAdat import HLAdata
     from .hla_mapping import read_aa_dosage
@@ -223,7 +223,7 @@ def hla_dosage_to_aa(dosages, reference, gene=None, *, allele_axis="index",
     _check_unknown_tolerance(unknown_tolerance)
     if not isinstance(reference, HLAReference):
         reference = load_hla_reference(reference)
-    panels = _resolved_panels(dosages, gene, allele_axis, sum_tolerance)
+    panels = _resolve_gene_dosages(dosages, gene, allele_axis, sum_tolerance)
     frames, resolution = [], {}
     for locus, panel in panels.items():
         frame = _gene_dosage_to_aa(panel, reference, locus, allele_axis="columns",
@@ -242,7 +242,7 @@ def hla_dosage_to_aa(dosages, reference, gene=None, *, allele_axis="index",
     if len(panels) == 1:
         result.attrs["gene"] = next(iter(panels))
     result = report.process(result, sum(len(panel.columns) for panel in panels.values()))
-    converted = result if output == "dataframe" else _as_hladata(result, reference)
+    converted = result if output == "dataframe" else _to_hladata(result, reference)
     report.finish(result)
     return converted
 
@@ -345,7 +345,7 @@ def dosage_aa_motif(dosages, reference, gene, positions, *,
     _check_output(output)
     _check_unknown_tolerance(unknown_tolerance)
     gene = _normalise_gene(gene)
-    panels = _resolved_panels(dosages, gene, allele_axis, sum_tolerance)
+    panels = _resolve_gene_dosages(dosages, gene, allele_axis, sum_tolerance)
     dosages, allele_axis = panels[gene], "columns"
     X, complete, samples, names, matrix, reference, gene = _prepare_allele_dosages(
         dosages, reference, gene, allele_axis, sum_tolerance
@@ -388,6 +388,6 @@ def dosage_aa_motif(dosages, reference, gene, positions, *,
         "N_missing": int(missing.sum()),
     })
     result = report.process(result, len(names))
-    converted = result if output == "dataframe" else _as_hladata(result, reference, motifs=True)
+    converted = result if output == "dataframe" else _to_hladata(result, reference, motifs=True)
     report.finish(result, motifs=True)
     return converted

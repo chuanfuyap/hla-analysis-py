@@ -6,7 +6,7 @@ import pandas as pd
 
 from .hla_reference import HLAReference, load_hla_reference, _normalise_gene, _ALLELE
 from .hla_mapping import HLAAlleleMapping
-from .hla_dosage import _resolved_panels, _prepare_allele_dosages, _as_hladata
+from .hla_dosage import _resolve_gene_dosages, _prepare_allele_dosages, _to_hladata
 from ._mapping_io import MappingReport
 
 
@@ -112,7 +112,7 @@ def insertion_motifs(mapping, gene, reference=None, *, allele_axis="index",
             raise ValueError("reference is required for fractional allele dosages.")
         if not isinstance(reference, HLAReference):
             reference = load_hla_reference(reference)
-        panel = _resolved_panels(mapping, gene, allele_axis, 0.02)[gene]
+        panel = _resolve_gene_dosages(mapping, gene, allele_axis, 0.02)[gene]
         X, complete, samples, names, _, reference, gene = _prepare_allele_dosages(
             panel, reference, gene, "columns", 0.02)
         complete &= ~np.array([panel.attrs.get("incomplete_input", {}).get(sample, False)
@@ -181,7 +181,7 @@ def insertion_motifs(mapping, gene, reference=None, *, allele_axis="index",
             selected = result.loc[:, result.columns.str.startswith(group + "_")].copy()
             selected.columns = [marker[len(group) + 1:] for marker in selected.columns]
             selected.attrs = {"gene": gene, "positions": details["positions"], "motif_group": group}
-            converted.append(_as_hladata(selected, reference, motifs=True, mapping=phase))
+            converted.append(_to_hladata(selected, reference, motifs=True, mapping=phase))
         obj = converted[0]
         obj.AA.data = pd.concat([part.AA.data for part in converted], axis=0)
         obj.AA.info = pd.concat([part.AA.info for part in converted], axis=0)

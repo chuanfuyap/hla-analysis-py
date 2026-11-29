@@ -23,11 +23,11 @@ def _allele_weights(hladat, gene, reference):
         weights = np.bincount(ids.ravel(), minlength=len(mapping.alleles[gene])) / ids.size
         return weights, mapping.matrices[gene], mapping.positions[gene]
 
-    from ..data.hla_dosage import _resolved_panels, _prepare_allele_dosages
+    from ..data.hla_dosage import _resolve_gene_dosages, _prepare_allele_dosages
     if reference is None or not hasattr(hladat, "HLA") or hladat.type != "softcall":
         raise ValueError("LD requires a retained allele mapping or softcall HLA data and reference; "
                          "AA dosages alone do not establish within-gene phase.")
-    panel = _resolved_panels(hladat.HLA.data, gene, "index", 0.02)[gene]
+    panel = _resolve_gene_dosages(hladat.HLA.data, gene, "index", 0.02)[gene]
     X, _, samples, _, matrix, reference, gene = _prepare_allele_dosages(
         panel, reference, gene, "columns", 0.02)
     weights = X.sum(axis=0) / (2 * len(samples))

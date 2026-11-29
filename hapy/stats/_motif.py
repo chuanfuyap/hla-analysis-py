@@ -44,7 +44,7 @@ def _build_motifs(builder, gene, positions, index):
     return frame.loc[:, observed].copy()
 
 
-def _expanded_motif_parents(old_motifs, new_motifs):
+def _get_motif_parents(old_motifs, new_motifs):
     """An expanded group must refine exactly one existing allele group."""
     old_groups = old_motifs.attrs["allele_groups"]
     parent_by_allele = {allele: motif for motif, alleles in old_groups.items() for allele in alleles}
@@ -81,7 +81,7 @@ def _initial_motifs(builder, gene, positions, index):
         if old_motifs is None:
             reference_motif = motifs.sum().idxmax()
         else:
-            parents = _expanded_motif_parents(old_motifs, motifs)
+            parents = _get_motif_parents(old_motifs, motifs)
             children = [] if parents is None else [c for c, parent in parents.items()
                 if parent == old_motifs.attrs["reference"]]
             if not children:

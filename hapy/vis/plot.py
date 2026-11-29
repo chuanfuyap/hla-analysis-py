@@ -159,7 +159,7 @@ def _display_positions(frame, s):
     return frame
 
 
-def _decorate(fig, ax, artist, s, interaction=False, three=False, partner_chrom=None):
+def _style_axes(fig, ax, artist, s, interaction=False, three=False, partner_chrom=None):
     ax.set_title(s.title or '', fontsize=s.title_size, fontweight=s.title_weight)
     labels = dict(fontsize=s.label_size, fontweight=s.label_weight)
     if s.x_axis == 'amino_acid':
@@ -370,7 +370,7 @@ def _scatter(ax, frame, s, norm, interaction=False, three=False, highlight=False
     return ax.scatter(*coordinates, **kwargs)
 
 
-def _finish(fig, s):
+def _save_or_show(fig, s):
     if s.save_path is not None:
         path = Path(s.save_path)
         if path.suffix.lower() not in {'.png', '.pdf', '.svg'}:
@@ -634,9 +634,9 @@ def plot_aa_association(data, *, variant_col='VARIANT', pval_col=None, log10p_co
             opts = dict(color='0.5', linestyle='--', linewidth=.8)
             opts.update(threshold_kwargs or {})
             ax.axhline(score, **opts)
-    _decorate(fig, ax, artist, s)
+    _style_axes(fig, ax, artist, s)
     _annotate(ax, frame, selected, s, annotate_p, annotations, annotation_offsets)
-    _finish(fig, s)
+    _save_or_show(fig, s)
     return fig, ax
 
 
@@ -929,9 +929,9 @@ def plot_aa_interaction(data, *, variant_col='AA_VARIANT', partner_pos_col=None,
     if selected.any():
         _scatter(ax, frame.loc[selected], s, norm, interaction=True, three=three, highlight=True)
     chromosomes = frame.partner_chrom.dropna().unique()
-    _decorate(fig, ax, artist, s, interaction=True, three=three,
+    _style_axes(fig, ax, artist, s, interaction=True, three=three,
               partner_chrom=chromosomes[0] if len(chromosomes) else None)
     labels = np.ones(len(frame), dtype=bool) if annotate_cells else selected
     _annotate(ax, frame, labels, s, annotate_p, annotations, annotation_offsets, interaction=True, three=three)
-    _finish(fig, s)
+    _save_or_show(fig, s)
     return fig, ax

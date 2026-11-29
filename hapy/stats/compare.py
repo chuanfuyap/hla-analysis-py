@@ -181,7 +181,7 @@ def compare_positions_motif(hladat, config: StandardConfig, positions_a, positio
     significant. Neither significant, or either unavailable, is unresolved.
     """
     from ._motif import (_choose_motif_builder, _build_motifs,
-                         _expanded_motif_parents, _motif_genotype)
+                         _get_motif_parents, _motif_genotype)
     from .models.standard import fit_motif_comparison
 
     _validate_comparison_options(criterion, conditional_threshold)
@@ -233,7 +233,7 @@ def compare_positions_motif(hladat, config: StandardConfig, positions_a, positio
         raise ValueError("Selected positions have insufficient motif variation.")
 
     # A shared joint reference keeps both reduced models nested with partial dosages.
-    parents = [_expanded_motif_parents(frame, joint) for frame in (a, b)]
+    parents = [_get_motif_parents(frame, joint) for frame in (a, b)]
     issue = ""
     if joint.empty or any(parent is None for parent in parents):
         issue = "combined motif groups do not refine both alternatives"

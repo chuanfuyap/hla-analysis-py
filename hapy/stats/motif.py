@@ -8,7 +8,7 @@ from .preprocess import prepare_y, prepare_covar, make_model_table
 from .adapters.aa import aa_frequency
 from statsmodels.tools.sm_exceptions import PerfectSeparationError
 from ._motif import (_choose_motif_builder, _build_motifs, _initial_motifs,
-                     _expanded_motif_parents, _motif_genotype)
+                     _get_motif_parents, _motif_genotype)
 
 
 def _motif_inputs(hladat, config, positions, add_position, famfile, covar, y):
@@ -209,7 +209,7 @@ def expand_motif(hladat, config: StandardConfig, positions, add_position, *,
     row.update(VARIANT=add_position, AA_POS=labels[-1])
 
     # Expanded groups must belong to exactly one existing motif group.
-    parents = _expanded_motif_parents(old_motifs, new_motifs)
+    parents = _get_motif_parents(old_motifs, new_motifs)
     if parents is None:
         row["INFO"] = "expanded motif groups do not refine the existing groups"
         return _motif_result(row, None, _prepared)
