@@ -287,12 +287,23 @@ def model_dataframe(data, *, kind, select, covar=None, y=None,
     if verbose:
         print(f"Samples: {samples}; {len(sample_ids)} before removing missing values.")
         for source, counts in summary["inputs"].items():
-            print(f"{source}: {counts['n_input']} input samples; {counts['n_excluded']} excluded; "
-                  f"{counts['n_unmatched']} without matching IDs; "
-                  f"{counts['n_missing_matched_rows']} matched samples with missing values.")
-        print(f"Missing values by column: {summary['missing_values']}")
-        print(f"Removed {summary['n_dropped_na']} incomplete samples; kept {len(model_df)} samples.")
+            details = [f"{counts['n_input']} input samples"]
+            if counts["n_excluded"]:
+                details.append(f"{counts['n_excluded']} excluded")
+            if counts["n_unmatched"]:
+                details.append(f"{counts['n_unmatched']} without matching IDs")
+            if counts["n_missing_matched_rows"]:
+                details.append(f"{counts['n_missing_matched_rows']} matched samples with missing values")
+            print(f"{source}: " + "; ".join(details) + ".")
+        if any(summary["missing_values"].values()):
+            print(f"Missing values by column: {summary['missing_values']}")
+        if summary["n_dropped_na"]:
+            print(f"Removed {summary['n_dropped_na']} incomplete samples; kept {len(model_df)} samples.")
+        else:
+            print(f"Kept {len(model_df)} samples.")
         for name, details in features.items():
-            print(f"{name}: AF={details['af']:.6g}; MAF={details['maf']:.6g}; "
-                  f"{details['n_observed']} observed samples in the final table.")
+            message = f"{name}: AF={details['af']:.6g}"
+            if details["n_observed"] != len(model_df):
+                message += f"; {details['n_observed']} observed samples"
+            print(message + ".")
     return model_df

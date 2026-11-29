@@ -342,6 +342,12 @@ calculates their **dosages (0, 1 or 2)** for each sample. Alleles sharing the sa
 Confirmed motif contributions are retained when the other allele cannot be
 mapped. Samples with no usable motif assignment remain missing.
 
+Alternativaly, if you have imputed data
+
+```python
+motifs = hp.dosage_aa_motif(hladat.HLA.data, reference, "DRB1", (11, 13, 71))
+```
+
 **Note:** Phasing is preserved within each HLA gene, but not between genes.
 
 ### HLA alleles corresponding to motifs
