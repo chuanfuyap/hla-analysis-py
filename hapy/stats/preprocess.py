@@ -124,6 +124,21 @@ def prepare_y(famfile: pd.DataFrame, y=None) -> pd.Series:
     return ys
 
 
+def prepare_phenotypes(phenotypes, famfile=None):
+    """Check a phenotype table and prepare each column using its sample IDs."""
+    if not isinstance(phenotypes, pd.DataFrame):
+        raise TypeError("phenotypes must be a pandas DataFrame indexed by sample IID.")
+    if phenotypes.empty:
+        raise ValueError("phenotypes must contain at least one sample and one phenotype.")
+    if not phenotypes.columns.is_unique:
+        raise ValueError("Phenotype column names must be unique.")
+    if any(not isinstance(name, str) or not name.strip() for name in phenotypes.columns):
+        raise ValueError("Phenotype column names must be nonblank strings.")
+    sample_index(phenotypes.index, source="Phenotypes")
+
+    return {name: prepare_y(famfile, y=phenotypes[name]) for name in phenotypes}
+
+
 def prepare_covar(covar, index: pd.Index) -> pd.DataFrame | None:
     """
     Load/align covariates to a target sample index.

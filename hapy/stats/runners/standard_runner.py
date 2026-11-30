@@ -27,7 +27,7 @@ import pandas as pd
 from .logger import get_runner_logger
 from ..parallel import parallel_imap_batched
 from ..progress import ProgressPrinter, format_seconds
-from ..preprocess import prepare_y, prepare_covar, make_model_table, build_model_predictors, attach_model_phenotype, sample_index, _case_control_counts
+from ..preprocess import prepare_phenotypes, prepare_y, prepare_covar, make_model_table, build_model_predictors, attach_model_phenotype, sample_index, _case_control_counts
 from ..models.standard import fit_univariate, fit_omnibus
 from ..models import standard as standard_models
 from ..adapters._samples import null_sample_ids
@@ -514,17 +514,7 @@ def run_standard_many(adapter, hladat, config, phenotypes, famfile=None, covar=N
     """One worker pool; prepare each variant once and fit all phenotypes locally."""
     t0 = time.perf_counter()
 
-    if not isinstance(phenotypes, pd.DataFrame):
-        raise TypeError("phenotypes must be a pandas DataFrame indexed by sample IID.")
-    if phenotypes.empty:
-        raise ValueError("phenotypes must contain at least one sample and one phenotype.")
-    if not phenotypes.columns.is_unique:
-        raise ValueError("Phenotype column names must be unique.")
-    if any(not isinstance(name, str) or not name.strip() for name in phenotypes.columns):
-        raise ValueError("Phenotype column names must be nonblank strings.")
-    sample_index(phenotypes.index, source="Phenotypes")
-
-    ys = {name: prepare_y(famfile, y=phenotypes[name]) for name in phenotypes}
+    ys = prepare_phenotypes(phenotypes, famfile)
     index = next(iter(ys.values())).index
     covdf = prepare_covar(covar, index)
     covar_cols = list(covdf.columns) if covdf is not None else []
@@ -554,7 +544,7 @@ def run_standard_many(adapter, hladat, config, phenotypes, famfile=None, covar=N
         print("----------------", flush=True)
         print(f"STARTING ANALYSES on:\t{adapter.KIND}, model={config.model_type}", flush=True)
         print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{len(variants)}", flush=True)
-        print(f'Analysing {len(ys)} phenotypes across {len(variants)} variants with shared preparation.', flush=True)
+        print(f'Analysing {len(ys)} phenotypes across {len(variants)} variants.', flush=True)
         if conditions:
             print(f"CONDITIONING ON:\t{conditions}", flush=True)
         print(

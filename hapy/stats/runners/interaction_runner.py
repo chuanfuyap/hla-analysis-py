@@ -24,10 +24,11 @@ import pandas as pd
 
 from ..parallel import parallel_imap_batched
 from ..progress import ProgressPrinter, format_seconds
-from ..preprocess import prepare_y, prepare_covar, make_model_table, sample_index
+from ..preprocess import prepare_phenotypes, prepare_y, prepare_covar, make_model_table, sample_index
 from ..models.interaction import fit_pairwise_interaction, fit_block_omnibus_interaction, _failed_result
 from ..adapters.aa import AAAdapter, aa_frequency
 from ..models._residue import can_reverse, reverse_interaction
+from .standard_runner import _many_saving_message
 
 
 def _af_safe(series: pd.Series) -> float:
@@ -473,16 +474,15 @@ def _filter_a_variants(hladat, kind, variant_ids, variant_filter):
     return selected
 
 
-def run_interaction(
+def _prepare_interaction(
     adapter_a,
     adapter_b,
     hladat,
     config,
     kind: str,
     partner_kind: str,
-    famfile: pd.DataFrame=None,
     covar=None,
-    y=None,
+    yser=None,
     pair_filter=None,
     cov_block_cols: list[str] | None = None,
     baseline_covar_cols: list[str] | None = None,
@@ -491,17 +491,13 @@ def run_interaction(
     *,
     variant_filter=None,
     residue: bool = False,
-    verbose: bool = True,
-    use_progress_bar: bool = False,
-    print_every: int = 500,
-) -> pd.DataFrame:
-    t0 = time.perf_counter()
+):
+    """Prepare shared genotype blocks, covariates and interaction tasks once."""
     if residue and config.mode != "pairwise":
         raise ValueError("residue=True requires mode='pairwise'.")
     if variant_filter is not None and not callable(variant_filter):
         raise TypeError("variant_filter must be callable or None; use the ID/gene filter helpers.")
 
-    yser = prepare_y(famfile, y=y)
     covdf = prepare_covar(covar, yser.index)
 
     # ----------------------------
@@ -551,20 +547,6 @@ def run_interaction(
             raise ValueError("one_vs_block_omnibus requires AA on A or B.")
 
 
-    if verbose:
-        print("----------------", flush=True)
-        print(f"STARTING INTERACTION ANALYSES on:\tmode={config.mode}, model={config.model_type}", flush=True)
-        print(f"BLOCKS: A={kind}, B={partner_kind}", flush=True)
-        if condition_on_list:
-            print(f"conditioning on A-side variants: {condition_on_list}", flush=True)
-        print(
-            f"parallel: n_jobs={config.n_jobs}, backend={config.backend}, "
-            f"batch_size={getattr(config, 'batch_size', 32)}, chunksize={getattr(config, 'chunksize', None)}",
-            flush=True,
-        )
-        print("----------------", flush=True)
-        print()
-
     # ----------------------------
     # Build blocks (memory-heavy)
     # ----------------------------
@@ -581,10 +563,8 @@ def run_interaction(
     a_ids = [vid for vid in a_ids if vid not in condition_on_set]
     if variant_filter is not None:
         a_ids = _filter_a_variants(hladat, kind, a_ids, variant_filter)
-        if verbose:
-            print(f"HLA-side variants selected for interaction: {len(a_ids)}", flush=True)
         if not a_ids:
-            return pd.DataFrame()
+            return None, []
 
     a_full_blocks = {vid: adapter_a.build_geno(hladat, vid, sample_index=yser.index,
         **({"retain_reference": True} if adapter_a is AAAdapter else {})) for vid in a_ids}
@@ -676,40 +656,7 @@ def run_interaction(
                 if residue and pairs:
                     tasks.append((a_id, tuple(pairs), b_id, None))
 
-        if verbose:
-            print(f"pairs available to analyse (scheduled tasks): {len(tasks)}", flush=True)
-
-
-        prog = ProgressPrinter(
-            total=len(tasks),
-            desc="interaction[pairwise]",
-            use_tqdm=use_progress_bar,
-            print_every=print_every,
-        ) if verbose else None
-
-        rows: list[dict] = []
-        for r in parallel_imap_batched(
-            partial(_run_pairwise_task, state=worker_state),
-            tasks,
-            config.n_jobs,
-            config.backend,
-            batch_size=getattr(config, "batch_size", 32),
-            max_in_flight=getattr(config, "chunksize", None),  # chunksize == max in-flight batches
-        ):
-            rows.extend(r if isinstance(r, list) else [r])
-            if prog is not None:
-                prog.update(1)
-
-        if prog is not None:
-            prog.close()
-
-        out = pd.DataFrame(rows)
-        out = _clean_output(out)
-
-        if verbose:
-            print(f"interaction[pairwise] done in {format_seconds(time.perf_counter() - t0)}", flush=True)
-
-        return _order_interaction_output(out)
+        return worker_state, tasks
 
     # =============
     # Omnibus mode
@@ -827,51 +774,180 @@ def run_interaction(
                     # - use a_id / partner_col as the single partner variable
                     tasks_omni.append(("B_BLOCK", a_id, partner_col, b_id, block_cols))
 
-    # Optional progress message showing how many omnibus tests were scheduled
-    if verbose:
-        print(f"omnibus tasks available to analyse (scheduled): {len(tasks_omni)}", flush=True)
+    return worker_state, tasks_omni
 
 
-
-
-    # Optional progress printer for omnibus interaction jobs
-    prog = ProgressPrinter(
-        total=len(tasks_omni),
-        desc="interaction[omnibus]",
-        use_tqdm=use_progress_bar,
-        print_every=print_every,
-    ) if verbose else None
-
-    rows = []
-
-    # Run all omnibus tasks in parallel, batched for lower scheduling overhead
-    for r in parallel_imap_batched(
-        partial(_run_omnibus_task, state=worker_state),
-        tasks_omni,
-        config.n_jobs,
-        config.backend,
-        batch_size=getattr(config, "batch_size", 32),
-        max_in_flight=getattr(config, "chunksize", None),
-    ):
-        rows.append(r)
-        if prog is not None:
-            prog.update(1)
-
-    if prog is not None:
-        prog.close()
-
-    # Combine all per-task output rows into a final DataFrame
+def _clean_interaction_results(rows, pairwise):
+    """Use the same result cleaning and column order for each phenotype."""
     out = pd.DataFrame(rows)
-
-    if verbose:
-        print(f"interaction[omnibus] done in {format_seconds(time.perf_counter() - t0)}", flush=True)
-
-    # clean: drop all-empty columns; also allow empty strings to be dropped
-    for c in ("I_block_coefs",):
-        if c in out.columns:
-            out[c] = out[c].replace("", np.nan)
-    if "P-value" in out.columns:
-        out = out.sort_values("P-value")
-
+    if not pairwise:
+        if "I_block_coefs" in out:
+            out["I_block_coefs"] = out["I_block_coefs"].replace("", np.nan)
+        if "P-value" in out:
+            out = out.sort_values("P-value")
     out = _clean_output(out)
     return _order_interaction_output(out)
+
+
+def _run_many_interaction_task(task, *, state):
+    """Run all phenotypes inside one prepared interaction task."""
+    worker = _run_pairwise_task if state["config"].mode == "pairwise" else _run_omnibus_task
+    results = {}
+    for name, phenotype in state["phenotypes"].items():
+        try:
+            local = dict(state, yser=phenotype)
+            results[name] = worker(task, state=local)
+        except Exception as exc:
+            exc.add_note(f"While analysing phenotype {name!r}, interaction task {task!r}.")
+            raise
+    return results
+
+
+def _run_prepared_interaction(state, tasks, *, verbose, use_progress_bar, print_every, started=None):
+    """Fit prepared interaction tasks for one phenotype using the existing workers."""
+    if state is None:
+        return pd.DataFrame()
+    started = time.perf_counter() if started is None else started
+    config = state["config"]
+    pairwise = config.mode == "pairwise"
+    label = f"interaction[{state['kind']} x {state['partner_kind']}]"
+    worker = _run_pairwise_task if pairwise else _run_omnibus_task
+    progress = ProgressPrinter(total=len(tasks), desc=label,
+        use_tqdm=use_progress_bar, print_every=print_every) if verbose else None
+    rows = []
+    try:
+        for result in parallel_imap_batched(partial(worker, state=state), tasks,
+                config.n_jobs, config.backend,
+                batch_size=getattr(config, "batch_size", 32),
+                max_in_flight=getattr(config, "chunksize", None)):
+            rows.extend(result if isinstance(result, list) else [result])
+            if progress is not None:
+                progress.update(1)
+    finally:
+        if progress is not None:
+            progress.close()
+    if verbose:
+        print(f"{label} done in {format_seconds(time.perf_counter() - started)}", flush=True)
+    return _clean_interaction_results(rows, pairwise)
+
+
+def run_interaction(
+    adapter_a,
+    adapter_b,
+    hladat,
+    config,
+    kind: str,
+    partner_kind: str,
+    famfile: pd.DataFrame=None,
+    covar=None,
+    y=None,
+    pair_filter=None,
+    cov_block_cols: list[str] | None = None,
+    baseline_covar_cols: list[str] | None = None,
+    partner_data: pd.DataFrame | None = None,
+    condition_on=None,
+    *,
+    variant_filter=None,
+    residue: bool = False,
+    verbose: bool = True,
+    use_progress_bar: bool = False,
+    print_every: int = 500,
+) -> pd.DataFrame:
+    """Prepare and run interaction analysis for one phenotype."""
+    started = time.perf_counter()
+    yser = prepare_y(famfile, y=y)
+    state, tasks = _prepare_interaction(
+        adapter_a, adapter_b, hladat, config, kind, partner_kind,
+        covar=covar, yser=yser, pair_filter=pair_filter,
+        cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
+        partner_data=partner_data, condition_on=condition_on,
+        variant_filter=variant_filter, residue=residue)
+    if verbose:
+        n_variants = len(state["a_blocks"]) if state is not None else 0
+        conditions = _normalize_condition_on(condition_on)
+        print("----------------", flush=True)
+        print(f"STARTING INTERACTION ANALYSES on: {kind} x {partner_kind}, "
+              f"model={config.model_type} MODE: {config.mode}", flush=True)
+        print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{n_variants}", flush=True)
+        if conditions:
+            print(f"CONDITIONING ON:\t{conditions}", flush=True)
+        print(f"parallel: n_jobs={config.n_jobs}, backend={config.backend}, "
+              f"batch_size={getattr(config, 'batch_size', 32)}, "
+              f"chunksize={getattr(config, 'chunksize', None)}", flush=True)
+        print("----------------", flush=True)
+        print()
+    return _run_prepared_interaction(state, tasks, verbose=verbose,
+        use_progress_bar=use_progress_bar, print_every=print_every, started=started)
+
+
+def run_interaction_many(
+    adapter_a,
+    adapter_b,
+    hladat,
+    config,
+    kind: str,
+    partner_kind: str,
+    famfile: pd.DataFrame=None,
+    covar=None,
+    phenotypes=None,
+    pair_filter=None,
+    cov_block_cols: list[str] | None = None,
+    baseline_covar_cols: list[str] | None = None,
+    partner_data: pd.DataFrame | None = None,
+    condition_on=None,
+    *,
+    variant_filter=None,
+    residue: bool = False,
+    verbose: bool = True,
+    use_progress_bar: bool = False,
+    print_every: int = 500,
+) -> dict[str, pd.DataFrame]:
+    """Prepare shared inputs once; each interaction task fits all phenotypes."""
+    started = time.perf_counter()
+    ys = prepare_phenotypes(phenotypes, famfile)
+    yser = next(iter(ys.values()))
+    state, tasks = _prepare_interaction(
+        adapter_a, adapter_b, hladat, config, kind, partner_kind,
+        covar=covar, yser=yser, pair_filter=pair_filter,
+        cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
+        partner_data=partner_data, condition_on=condition_on,
+        variant_filter=variant_filter, residue=residue)
+    if verbose:
+        n_variants = len(state["a_blocks"]) if state is not None else 0
+        conditions = _normalize_condition_on(condition_on)
+        print("----------------", flush=True)
+        print(f"STARTING INTERACTION ANALYSES on: {kind} x {partner_kind}, "
+              f"model={config.model_type} MODE: {config.mode}", flush=True)
+        print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{n_variants}", flush=True)
+        print(f"Analysing {len(ys)} phenotypes across {n_variants} variants.", flush=True)
+        if conditions:
+            print(f"CONDITIONING ON:\t{conditions}", flush=True)
+        print(f"parallel: n_jobs={config.n_jobs}, backend={config.backend}, "
+              f"batch_size={getattr(config, 'batch_size', 32)}, "
+              f"chunksize={getattr(config, 'chunksize', None)}", flush=True)
+        print("----------------", flush=True)
+        print()
+    rows = {name: [] for name in ys}
+    pairwise = config.mode == "pairwise"
+    label = f"interaction_many[{kind} x {partner_kind}]"
+    progress = ProgressPrinter(total=len(tasks), desc=label,
+        use_tqdm=use_progress_bar, print_every=print_every) if verbose else None
+    try:
+        if state is not None:
+            state = dict(state, phenotypes=ys)
+            for batch in parallel_imap_batched(partial(_run_many_interaction_task, state=state),
+                    tasks, config.n_jobs, config.backend,
+                    batch_size=getattr(config, "batch_size", 32),
+                    max_in_flight=getattr(config, "chunksize", None)):
+                for name, result in batch.items():
+                    rows[name].extend(result if isinstance(result, list) else [result])
+                if progress is not None:
+                    progress.update(1)
+    finally:
+        if progress is not None:
+            progress.close()
+    results = {name: _clean_interaction_results(values, pairwise) for name, values in rows.items()}
+    if verbose:
+        print(f"{label} done in {format_seconds(time.perf_counter() - started)}", flush=True)
+    _many_saving_message(verbose)
+    return results

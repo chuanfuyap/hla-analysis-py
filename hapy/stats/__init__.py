@@ -9,7 +9,7 @@ Unified analysis entrypoints:
 This module exports configs and filter utilities.
 """
 
-from .api import analyse, analyse_many, interaction, survival
+from .api import analyse, analyse_many, interaction, interaction_many, survival
 from .stepwise import stepwise
 from .compare import compare_positions, compare_positions_motif
 from .motif import analyse_motif, expand_motif
@@ -27,6 +27,7 @@ __all__ = [
     "LD",
     "analyse_many",
     "interaction",
+    "interaction_many",
     "survival",
     "StandardConfig",
     "InteractionConfig",

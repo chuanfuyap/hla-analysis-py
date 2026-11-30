@@ -6,8 +6,8 @@ This module provides stable entrypoints for:
 - interaction tests (linear/logit): interaction(...)
 - survival tests (Cox PH): survival(...)
 
-Analysis functions return result DataFrames; analyse_many returns a dictionary
-of result DataFrames keyed by phenotype name.
+Analysis functions return result DataFrames; analyse_many and interaction_many
+return dictionaries of result DataFrames keyed by phenotype name.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import pandas as pd
 
 from .types import StandardConfig, InteractionConfig, SurvivalConfig
 from .runners.standard_runner import run_standard, run_standard_many
-from .runners.interaction_runner import run_interaction
+from .runners.interaction_runner import run_interaction, run_interaction_many
 from .runners.survival_runner import run_survival
 
 from .adapters.aa import AAAdapter
@@ -217,6 +217,42 @@ def analyse_many(
     )
 
 
+def _interaction_adapters(hladat, config, kind, partner_kind, residue,
+                          cov_block_cols, partner_data):
+    """Check interaction block choices and return their existing adapters."""
+    if residue and config.mode != "pairwise":
+        raise ValueError("residue=True requires mode='pairwise'.")
+    if residue and kind != "AA" and partner_kind != "AA":
+        raise ValueError("residue=True requires AA on at least one interaction side.")
+
+    if not hasattr(hladat, kind):
+        raise ValueError(f"{kind} not loaded. Please read the file type into HLAdat object.")
+
+    if kind not in _KIND_MAP:
+        raise ValueError(f"Unknown kind={kind}. Must be one of {sorted(_KIND_MAP.keys())}")
+
+    allowed_b = sorted(list(_KIND_MAP.keys()) + ["COV", "DF"])
+    if partner_kind not in allowed_b:
+        raise ValueError(f"Unknown partner_kind={partner_kind}. Must be one of {allowed_b}")
+
+    if partner_kind == "COV":
+        if cov_block_cols is None:
+            raise ValueError("partner_kind='COV' requires cov_block_cols.")
+        if partner_data is not None:
+            raise ValueError("partner_data is only used when partner_kind='DF'.")
+
+    if partner_kind == "DF":
+        if partner_data is None:
+            raise ValueError("partner_kind='DF' requires partner_data.")
+        if cov_block_cols is not None:
+            raise ValueError("cov_block_cols is only used when partner_kind='COV'.")
+
+    adapter_a = _KIND_MAP[kind]
+    adapter_b = _KIND_MAP[partner_kind] if partner_kind in _KIND_MAP else None  # None for COV/DF
+
+    return adapter_a, adapter_b
+
+
 def interaction(
     hladat,
     config: InteractionConfig,
@@ -314,36 +350,8 @@ def interaction(
         Pairwise mode: one row per (A_col, B_col) test.
         Omnibus mode: one row per (partner_col, AA_block_variant) test.
     """
-    if residue and config.mode != "pairwise":
-        raise ValueError("residue=True requires mode='pairwise'.")
-    if residue and kind != "AA" and partner_kind != "AA":
-        raise ValueError("residue=True requires AA on at least one interaction side.")
-
-    if not hasattr(hladat, kind):
-        raise ValueError(f"{kind} not loaded. Please read the file type into HLAdat object.")
-    
-    if kind not in _KIND_MAP:
-        raise ValueError(f"Unknown kind={kind}. Must be one of {sorted(_KIND_MAP.keys())}")
-
-    allowed_b = sorted(list(_KIND_MAP.keys()) + ["COV", "DF"])
-    if partner_kind not in allowed_b:
-        raise ValueError(f"Unknown partner_kind={partner_kind}. Must be one of {allowed_b}")
-
-    if partner_kind == "COV":
-        if cov_block_cols is None:
-            raise ValueError("partner_kind='COV' requires cov_block_cols.")
-        if partner_data is not None:
-            raise ValueError("partner_data is only used when partner_kind='DF'.")
-
-    if partner_kind == "DF":
-        if partner_data is None:
-            raise ValueError("partner_kind='DF' requires partner_data.")
-        if cov_block_cols is not None:
-            raise ValueError("cov_block_cols is only used when partner_kind='COV'.")
-
-    adapter_a = _KIND_MAP[kind]
-    adapter_b = _KIND_MAP[partner_kind] if partner_kind in _KIND_MAP else None  # None for COV/DF
-
+    adapter_a, adapter_b = _interaction_adapters(
+        hladat, config, kind, partner_kind, residue, cov_block_cols, partner_data)
     return run_interaction(
         adapter_a=adapter_a,
         adapter_b=adapter_b,
@@ -354,6 +362,71 @@ def interaction(
         partner_kind=partner_kind,
         covar=covar,
         y=y,
+        variant_filter=variant_filter,
+        pair_filter=pair_filter,
+        cov_block_cols=cov_block_cols,
+        baseline_covar_cols=baseline_covar_cols,
+        partner_data=partner_data,
+        condition_on=condition_on,
+        residue=residue,
+        verbose=verbose,
+        use_progress_bar=use_progress_bar,
+        print_every=print_every,
+    )
+
+
+def interaction_many(
+    hladat,
+    config: InteractionConfig,
+    *,
+    kind: str,
+    partner_kind: str,
+    phenotypes: pd.DataFrame,
+    famfile: pd.DataFrame=None,
+    covar=None,
+    variant_filter=None,
+    pair_filter=None,
+    cov_block_cols: list[str] | None = None,
+    baseline_covar_cols: list[str] | None = None,
+    partner_data: pd.DataFrame | None = None,
+    condition_on=None,
+    residue: bool = False,
+    verbose: bool = True,
+    use_progress_bar: bool = False,
+    print_every: int = 500,
+) -> dict[str, pd.DataFrame]:
+    """Run the same interaction model separately for each phenotype column.
+
+    phenotypes is a nonempty dataframe indexed by unique sample IIDs, with
+    unique nonblank string column names. All columns share config and the
+    remaining arguments follow interaction(). Genotype blocks, covariates,
+    conditioning predictors and tasks are prepared once. Each task loops through
+    the phenotypes in one worker pool. Each phenotype has
+    its own complete-case samples, QC counts, frequencies and model results.
+
+    Returns a dictionary of result dataframes in phenotype-column order.
+    No files are written automatically.
+
+    Examples
+    --------
+    >>> results = interaction_many(
+    ...     hladat, config, kind="AA", partner_kind="COV",
+    ...     phenotypes=phenotypes, covar=covar, cov_block_cols=["exposure"])
+    >>> for name, result in results.items():
+    ...     result.to_csv(f"output.{name}.txt", sep="\t", index=False)
+    """
+    adapter_a, adapter_b = _interaction_adapters(
+        hladat, config, kind, partner_kind, residue, cov_block_cols, partner_data)
+    return run_interaction_many(
+        adapter_a=adapter_a,
+        adapter_b=adapter_b,
+        hladat=hladat,
+        famfile=famfile,
+        config=config,
+        kind=kind,
+        partner_kind=partner_kind,
+        covar=covar,
+        phenotypes=phenotypes,
         variant_filter=variant_filter,
         pair_filter=pair_filter,
         cov_block_cols=cov_block_cols,
