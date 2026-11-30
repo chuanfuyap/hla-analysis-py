@@ -1,4 +1,4 @@
-# HLA amino acid position visualisation
+# Results Visualisation
 
 Visualisation plays an important role in genetic association studies, helping 
 researchers identify association signals, explore patterns across genomic regions 

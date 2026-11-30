@@ -1,4 +1,6 @@
-# HLA allele calls to amino acid genotypes
+# Mapping HLA alleles
+
+## HLA allele calls to amino acid genotypes
 
 The human leukocyte antigen (HLA) region is one of the most genetically diverse 
 regions of the human genome. Historically, HLA variation was characterised using 

@@ -1,0 +1,71 @@
+site_name: hapy
+docs_dir: docs
+
+theme:
+  name: material
+
+  palette:
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+
+  features:
+#    - toc.integrate
+    - navigation.sections
+    - navigation.expand
+
+markdown_extensions:
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - tables
+  - admonition
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            show_signature_annotations: true
+            separate_signature: true
+            members_order: source
+            heading_level: 2
+            filters:
+              - "!^_"
+            summary: true
+            merge_init_into_class: true
+            show_root_full_path: false
+            show_category_heading: true
+
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - User Guide:
+      - Data preparation: dataframe_prep.md
+      - Association analysis: association.md
+      - Conditional analysis: stepwise.md
+      - Interaction analysis: interaction.md
+      - Survival analysis: survival.md
+      - Meta-analysis: meta_analysis.md
+      - Visualisation: visualisation.md
+  - API Reference:
+      - Data structures: api/data.md
+      - Statistics: api/stats.md
+      - Plotting: api/plot.md
+  - Citation: citation.md

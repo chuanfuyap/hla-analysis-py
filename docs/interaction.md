@@ -22,7 +22,7 @@ test an AA position jointly against each partner predictor. Use
 Partner genotype data can be read into a pandas DataFrame with `hp.read_genotype()`
 and passed to the interaction analysis via `partner_kind="DF"` option.
 The reader supports PLINK PGEN, BED/BIM/FAM and RAW files; see
-[Reading PLINK genotype data](genotype_dataframe.md) for formats, allele counting,
+[Reading PLINK genotype data](dataframe_prep.md) for formats, allele counting,
 variant selection and RAW column naming.
 
 With an existing `hladat`, an IID-indexed phenotype Series `phenotype`, and an

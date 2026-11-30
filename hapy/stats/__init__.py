@@ -1,12 +1,22 @@
 """
-hapy.stats
+Statistical analysis of HLA and immunogenetic variation.
 
-Unified analysis entrypoints:
-- analyse(kind=...)      # linear/logit
-- interaction(...)       # linear/logit
-- survival(kind=...)     # Cox PH
+This module provides a unified framework for association
+testing, conditional fine-mapping, interaction analysis,
+survival analysis and linkage disequilibrium estimation.
 
-This module exports configs and filter utilities.
+The main analytical capabilities include:
+
+- Association analysis using linear and logistic regression.
+- HLA amino acid and motif association analysis.
+- Stepwise conditional association analysis.
+- Comparison of amino acid positions and motifs.
+- Genetic interaction analysis.
+- Survival analysis using Cox proportional hazards models.
+- Linkage disequilibrium analysis.
+
+Configuration classes and filtering utilities are provided
+to support flexible and consistent statistical analyses.
 """
 
 from .api import analyse, analyse_many, interaction, interaction_many, survival

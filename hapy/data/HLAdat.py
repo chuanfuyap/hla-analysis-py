@@ -27,7 +27,9 @@ class HLAdata:
             'hardcall' or 'softcall' (dosage).
         load_types : tuple
             tuple of strings indicating which types of data to load. Options are 'HLA', 'SNP', and 'AA'.
-
+        
+        Notes
+        ------------
         The class will create one attribute each for HLA, SNP, and AA data, which are SimpleNamespace objects containing 'data' and 'info' attributes.
         
         The 'data' attribute contains the genotype count/dosage data, while the 'info' attribute contains additional information such as allele IDs, gene names, amino acid positions, and genomic positions.

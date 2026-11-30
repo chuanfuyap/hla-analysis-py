@@ -1,4 +1,4 @@
-# HLA amino acid fine-mapping in rheumatoid arthritis
+# HLA Amino Acid Fine-Mapping in Rheumatoid Arthritis
 
 The HLA region is strongly associated with rheumatoid arthritis (RA). However, extensive linkage disequilibrium (LD) and the polymorphic nature of HLA genes make identifying independent association signals challenging.
 

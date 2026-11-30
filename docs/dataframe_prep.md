@@ -1,4 +1,6 @@
-# Reading PLINK genotype data for interaction analysis
+# Genotype files into DataFrames
+
+## Reading PLINK genotype data for interaction analysis
 
 Genetic analyses often require integrating data from different sources, particularly 
 when investigating interactions between HLA amino acid variation and genetic variants
@@ -9,7 +11,7 @@ To simplify this process, `hapy` provides `read_genotype`, a utility function
 that reads PLINK genotype files and converts them into pandas DataFrames, allowing them 
 to be readily used in genetic interaction analyses and other downstream applications.
 
-## `read_genotype()`
+### `read_genotype()`
 
 `hp.read_genotype()` reads PLINK PGEN, BED/BIM/FAM (bfile), or RAW input into a pandas
 DataFrame instead of an `HLAdata` object. Sample IIDs form the index and original
@@ -81,7 +83,7 @@ Use either `pvar_R2_column` or `filter_R2`, not both. Filtering is disabled
 unless a score source is supplied; setting `R2_minimum` alone does not enable it.
 
 
-## Using the DataFrame in interactions
+### Using the DataFrame in interactions
 
 With an existing `hladat`, phenotype Series `phenotype` indexed by IID, and
 optional IID-indexed covariate DataFrame `covar`:

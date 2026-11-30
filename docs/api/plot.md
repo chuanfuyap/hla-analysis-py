@@ -1,0 +1,3 @@
+# Visualisation
+
+::: hapy.vis

@@ -168,7 +168,7 @@ def analyse_many(
     verbose : bool, default True
         If True, prints progress messages with flush=True.
     use_progress_bar : bool, default False
-       If True, uses tqdm progress bar if tqdm is installed; otherwise falls back to periodic prints.
+        If True, uses tqdm progress bar if tqdm is installed; otherwise falls back to periodic prints.
     print_every : int, default 100
         If tqdm is not used, print a progress update every N completed variants.
 
