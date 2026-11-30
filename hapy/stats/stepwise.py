@@ -48,8 +48,8 @@ def _check_motif_positions(info, positions, eligible, conditions):
     return eligible.difference(row["VARIANT"] for row in skipped), skipped
 
 
-def _conditioning_label(conditions):
-    """Group full AA position IDs into readable, gene-specific labels."""
+def _conditioning_label(conditions, *, motif=False):
+    """Describe conditioning positions or their joint motif for each gene."""
     groups = {}
     for variant in conditions:
         fields = variant.split("_")
@@ -61,6 +61,8 @@ def _conditioning_label(conditions):
     for gene, positions in groups.items():
         if gene is None:
             labels.extend(positions)
+        elif motif:
+            labels.append(f"{gene} motif ({'-'.join(positions)})")
         else:
             noun = "position" if len(positions) == 1 else "positions"
             labels.append(f"{gene} {noun} {', '.join(positions)}")
@@ -118,8 +120,9 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
         Most significant position from each scan, including STEP, SELECTED,
         and the final nonsignificant result. Selected positions, stopping
         reason, runtime and other metadata are stored in ``attrs``.
-        Motif results also report tested positions. LD decisions are stored in
-        attrs["ld_comparisons"]. SELECTED_VARIANTS lists positions selected together.
+        Motif results describe conditioning motifs by gene and positions.
+        attrs["condition_on"] keeps full AA IDs for continuation. LD decisions
+        are in attrs["ld_comparisons"]. SELECTED_VARIANTS lists positions selected together.
 
     Notes
     -----
@@ -223,7 +226,12 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
         print(f"{scans} {scan_noun} | {selected} selected {position_noun} | Total: {elapsed:.1f}s", flush=True)
     if ld_state is not None:
         out.attrs["ld_comparisons"] = ld_state["history"]
-    return _clean_stepwise_output(out)
+    result = _clean_stepwise_output(out)
+    if selection == "motif" and "COND_VARIANTS" in result:
+        # Format labels after searching; continuation still uses the stored AA IDs.
+        result["COND_VARIANTS"] = result["COND_VARIANTS"].map(
+            lambda value: _conditioning_label(value.split(";"), motif=True) if pd.notna(value) else value)
+    return result
 
 
 def _position_based(hladat, config, phenotype, covariates, eligible, conditions,
@@ -245,7 +253,10 @@ def _position_based(hladat, config, phenotype, covariates, eligible, conditions,
             analysis = "Conditional analysis" if conditions or fixed_conditions else "Initial analysis"
             print(f"Step {step} — {analysis}", flush=True)
             if conditions or fixed_conditions:
-                print(f"Conditioning on: {_conditioning_label(list(fixed_conditions) + conditions)}", flush=True)
+                labels = [_conditioning_label(fixed_conditions, motif=True),
+                          _conditioning_label(conditions)]
+                print("Conditioning on: " + "; ".join(label for label in labels if label), flush=True)
+
         table = run_standard(AAAdapter, hladat, config, y=phenotype, covar=covariates,
             condition_on=conditions, residue=False,
             variant_filter=partial(_position_filter, eligible=remaining, user_filter=variant_filter),
@@ -373,7 +384,7 @@ def _motif_based(hladat, config, phenotype, covariates, eligible, conditions,
         scan_started = time.perf_counter()
         if verbose:
             print(f"Step {step} — Conditional analysis", flush=True)
-            print(f"Conditioning on: {_conditioning_label(list(fixed_conditions) + conditions)}", flush=True)
+            print(f"Conditioning on: {_conditioning_label(list(fixed_conditions) + conditions, motif=True)}", flush=True)
 
         reduced, _ = _motif_genotype(old_motifs, "MOTIF_R")
         baseline, _ = make_model_table(reduced, phenotype, covariates)
@@ -499,7 +510,7 @@ def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, condition
 
     def freeze(gene, motifs):
         nonlocal adjustment
-        block, _ = _motif_genotype(motifs, f"FIXED_{gene}")
+        block, _ = _motif_genotype(motifs, gene)
         # Avoid overwriting a user covariate with an internal motif column.
         while adjustment is not None and set(block).intersection(adjustment.columns):
             block = block.add_prefix("_")
@@ -537,6 +548,7 @@ def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, condition
                 print("SCANNING POSITIONS OUTSIDE COMPLETED GENE(S).", flush=True)
                 print("---------------------------------------------", flush=True)
                 print(flush=True)
+
             initial_result = _position_based(hladat, config, phenotype, adjustment, remaining, [],
                 significance_threshold, 1, check_rank, variant_filter, verbose,
                 use_progress_bar, print_every, started, step_offset=scans,

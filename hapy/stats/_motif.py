@@ -62,9 +62,9 @@ def _get_motif_parents(old_motifs, new_motifs):
 
 
 def _motif_genotype(frame, prefix):
-    """Drop the chosen reference and use safe formula names, preserving labels."""
+    """Drop the reference motif and name predictors using their motif sequences."""
     columns = [c for c in frame if c != frame.attrs["reference"]]
-    names = {c: f"{prefix}_{i}" for i, c in enumerate(columns)}
+    names = {c: f"{prefix}_{c}" for c in columns}
     geno = frame[columns].rename(columns=names)
     return geno, {names[c]: c for c in columns}
 
