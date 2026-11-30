@@ -27,6 +27,27 @@ def _position_filter(ctx, *, eligible, user_filter):
     return ctx["variant_id"] in eligible and (user_filter is None or user_filter(ctx))
 
 
+def _check_motif_positions(info, positions, eligible, conditions):
+    """Keep positions available in the motif source and report those skipped."""
+    available = {gene: set(table["AA_POS"].astype(str)) for gene, table in positions.items()}
+    skipped = []
+    for variant, rows in info.groupby("AA_ID", sort=False):
+        if variant not in eligible:
+            continue
+        labels = rows[["GENE", "AA_POS"]].drop_duplicates()
+        if len(labels) != 1 or labels.isna().any().any():
+            raise ValueError(f"Ambiguous AA position: {variant}")
+        gene, position = labels.iloc[0].astype(str)
+        if position not in available.get(gene, set()):
+            skipped.append(dict(VARIANT=variant, GENE=gene, AA_POS=position))
+    # Explicit conditions must not disappear from the requested model.
+    unsupported = [row for row in skipped if row["VARIANT"] in conditions]
+    if unsupported:
+        labels = "; ".join(f"{row['GENE']} {row['AA_POS']} ({row['VARIANT']})" for row in unsupported)
+        raise ValueError(f"condition_on contains positions unavailable for motif construction: {labels}")
+    return eligible.difference(row["VARIANT"] for row in skipped), skipped
+
+
 def _conditioning_label(conditions):
     """Group full AA position IDs into readable, gene-specific labels."""
     groups = {}
@@ -104,6 +125,8 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
     -----
     Scans run sequentially, with parallel testing within each scan.
     Motifs are built within genes; max_genes allows successive gene searches.
+    Positions absent from the motif source are reported in attrs["skipped_positions"].
+    Unsupported condition_on positions raise an error before searching.
     To continue, pass ``attrs["condition_on"]`` to a new call.
     """
 
@@ -141,6 +164,18 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
     phenotype = prepare_y(famfile, y=y)
     covariates = prepare_covar(covar, phenotype.index)
     eligible = {v for v in AAAdapter.iter_variants(hladat) if not str(v).startswith("MOTIF_")}
+    skipped_positions = []
+    if selection == "motif":
+        source = getattr(hladat, "hla_mapping", None)
+        if source is None:
+            from ..data.hla_reference import HLAReference, load_hla_reference
+            if reference is None:
+                raise ValueError("Motif selection requires a stored allele mapping or HLA dosages and reference.")
+            reference = reference if isinstance(reference, HLAReference) else load_hla_reference(reference)
+            source = reference
+        # Check the same position tables used by the chosen motif builder.
+        eligible, skipped_positions = _check_motif_positions(
+            hladat.AA.info, source.positions, eligible, conditions)
     ld_state = None
     if ld_check:
         from .models.standard import _validate_comparison_options
@@ -154,6 +189,13 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
         ld_state.update(criterion=ld_criterion, conditional_threshold=ld_conditional_threshold)
     if verbose:
         print(f"STARTING STEPWISE CONDITIONAL ANALYSIS - {selection} based", flush=True)
+        if skipped_positions:
+            print("Skipping positions unavailable for motif construction:", flush=True)
+            skipped_genes = {}
+            for row in skipped_positions:
+                skipped_genes.setdefault(row["GENE"], []).append(row["AA_POS"])
+            for gene, positions in skipped_genes.items():
+                print(f"{gene}: {', '.join(dict.fromkeys(positions))}", flush=True)
     arguments = (hladat, config, phenotype, covariates, eligible, conditions,
                  significance_threshold, max_steps, check_rank, variant_filter,
                  verbose, use_progress_bar, print_every, started)
@@ -163,6 +205,8 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
         out = _motif_based(*arguments, reference, ld_state=ld_state)
     else:
         out = _multi_gene_motif(*arguments, reference, max_genes, ld_state=ld_state)
+    if selection == "motif":
+        out.attrs["skipped_positions"] = skipped_positions
     reason = out.attrs["stop_reason"]
     scans = out.attrs["scans"]
     elapsed = out.attrs["elapsed_seconds"]
@@ -313,7 +357,7 @@ def _motif_based(hladat, config, phenotype, covariates, eligible, conditions,
     old_motifs = _initial_motifs(builder, gene, positions, phenotype.index)
 
     if rows:
-        rows[0].update(MOTIF_POSITIONS=";".join(positions), N_REDUCED_MOTIFS=0,
+        rows[0].update(MOTIF_POSITIONS="-".join(positions), N_REDUCED_MOTIFS=0,
                        N_EXPANDED_MOTIFS=len(old_motifs.columns))
     initial_motif_groups = len(old_motifs.columns)
     new_selections = len(rows) if ld_state is not None else len(conditions) - len(initial)
@@ -512,7 +556,7 @@ def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, condition
             return_motifs=True, step_offset=scans, fixed_conditions=fixed, builder=builder, ld_state=ld_state)
         if new_gene:
             # The initial position scan is also the first model of this gene.
-            rows[-1].update(MOTIF_POSITIONS=";".join(str(annotations[v]["AA_POS"]) for v in initial_positions),
+            rows[-1].update(MOTIF_POSITIONS="-".join(str(annotations[v]["AA_POS"]) for v in initial_positions),
                             N_REDUCED_MOTIFS=0,
                             N_EXPANDED_MOTIFS=table.attrs["initial_motif_groups"])
         record(table, fixed)

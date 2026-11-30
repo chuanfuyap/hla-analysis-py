@@ -97,7 +97,7 @@ class HLAAlleleMapping:
         lookup = {str(pos): i for i, pos in enumerate(self.positions[gene]["AA_POS"])}
         missing = set(positions) - set(lookup)
         if missing: raise ValueError(f"Unknown {gene} positions: {sorted(missing)}")
-        key = (gene, self.metadata["reference_version"], positions, "compact-v2")
+        key = (gene, self.metadata["reference_version"], positions, "compact-v3")
         if key not in self.motif_cache:
             selected = self.matrices[gene][:, [lookup[p] for p in positions]]
             motifs = [None if "?" in row else "".join(row) for row in selected]

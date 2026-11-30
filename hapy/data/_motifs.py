@@ -15,7 +15,7 @@ def motif_from_sequences(selected):
 
 
 def representative_motif(label):
-    """Select a supported representative motif using checkAAblock per position."""
+    """Choose a supported motif, preferring known states over stars at each position."""
     if label is None:
         return None
     label = label.replace("|", "")
@@ -23,8 +23,13 @@ def representative_motif(label):
         return label
     from ..stats.adapters._aa_haplo import checkAAblock
     candidates = [tuple(motif) for motif in label[1:-1].split(";")]
-    chosen = [checkAAblock(list(states)) for states in zip(*candidates)]
+    chosen = []
+    for states in zip(*candidates):
+        # Keep a star only when no candidate provides a known state here.
+        known = [state for state in states if state != "*"]
+        chosen.append(checkAAblock(known or list(states)))
     if all(isinstance(state, str) and len(state) == 1 for state in chosen):
+        # Position-wise choices must not invent a sequence absent from the candidates.
         if tuple(chosen) in candidates:
             return "".join(chosen)
     return label
