@@ -58,11 +58,11 @@ def _fit(formula: str, abt: pd.DataFrame, model_type: str):
 
     Parameters
     ----------
-    formula:
+    formula : str
         Patsy/Statsmodels formula, e.g. "Y ~ age + sex + G + E + G:E".
-    abt:
+    abt : pandas.DataFrame
         Analysis-by-table. Must contain Y and all referenced columns.
-    model_type:
+    model_type : str
         "linear" or "logit".
 
     Returns
@@ -116,33 +116,36 @@ def fit_pairwise_interaction(
 
     Parameters
     ----------
-    abt:
+    abt : pandas.DataFrame
         Analysis-by-table containing:
         - "Y" outcome
         - columns for a_col, b_col
         - baseline covariate columns
-    a_col, b_col:
+    a_col, b_col : str
         Column names inside abt representing the two interacting predictors.
-    baseline_covars:
+    baseline_covars : list[str]
         List of covariate column names to include in both base and full models.
-    model_type:
+    model_type : str
         "linear" (OLS) or "logit" (GLM Binomial).
-    compute_lrt:
+    compute_lrt : bool
         If False (default), return only the Wald test p-value for the interaction
         coefficient from the full model (fast; fits only the full model).
 
         If True, also fit the base model and compute nested-model comparison p-values:
         - LR_p via lrtest()
         - Anova_p via anova()
+    _return_model : bool, default False
+        Return the fitted model alongside the result dictionary.
 
     Returns
     -------
-    dict
+    dict or tuple
         P-value, Statistic, Beta, StdErr, CI-lower and CI-upper describe the
         interaction coefficient. Variant_p/Variant_Beta and Partner_p/Partner_Beta
         are main-effect estimates from the full model. INFO is NaN when fit
         checks pass; otherwise estimates are missing and INFO gives a reason.
         compute_lrt=True additionally returns LR_p and Anova_p comparisons.
+        With _return_model=True, returns (results, fitted model).
     """
     # Private worker-only access permits exact contrast/covariance transforms.
     cov_terms = _terms(abt, baseline_covars)
@@ -219,15 +222,15 @@ def fit_block_omnibus_interaction(
 
     Parameters
     ----------
-    abt:
+    abt : pandas.DataFrame
         Analysis-by-table containing Y, partner_col, block_cols, and baseline covariates.
-    partner_col:
+    partner_col : str
         Column name for the partner predictor.
-    block_cols:
+    block_cols : list[str]
         List of column names representing the block.
-    baseline_covars:
+    baseline_covars : list[str]
         Covariates included in both null and alt models.
-    model_type:
+    model_type : str
         "linear" or "logit".
 
     Returns

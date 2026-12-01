@@ -1,3 +1,6 @@
+---
+icon: lucide/chart-no-axes-combined
+---
 # Results Visualisation
 
 Visualisation plays an important role in genetic association studies, helping 

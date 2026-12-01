@@ -93,8 +93,9 @@ def fit_omnibus(abt: pd.DataFrame, geno_cols: list[str], covar_cols: list[str], 
 
     Returns
     -------
-    dict with P-value, Statistic, DoF, TEST and INFO. If either fit fails
-    convergence or finiteness checks, return TEST and INFO only.
+    dict
+        P-value, Statistic, DoF, TEST and INFO. If either fit fails
+        convergence or finiteness checks, return TEST and INFO only.
     """
     abt = abt.dropna(subset=["Y", *covar_cols, *geno_cols])
     cov_terms = _cov_terms(abt, covar_cols)

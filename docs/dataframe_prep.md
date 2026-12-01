@@ -1,6 +1,140 @@
-# Genotype files into DataFrames
+---
+icon: lucide/database
+---
+# Data preparation
 
-## Reading PLINK genotype data for interaction analysis
+## The `HLAdata` object
+
+`HLAdata` is the core data structure in `hapy` for storing and
+managing HLA genetic variation. It provides a unified interface
+for accessing HLA alleles, amino acid residues and SNPs,
+allowing these different types of genetic variation to be used
+within the same analytical framework.
+
+Genotype data are organised into three components:
+
+| Component | Description |
+|---|---|
+| `hladat.HLA` | HLA allele data |
+| `hladat.AA` | HLA amino acid data |
+| `hladat.SNP` | SNP genotype data |
+
+Each loaded component contains two pandas DataFrames:
+
+- `.data`: genotype calls or dosages, with variants as rows
+  and samples as columns.
+- `.info`: corresponding variant metadata, including allele
+  identifiers, gene names, amino acid positions and genomic
+  coordinates.
+
+```python
+# Access amino acid dosages and metadata
+hladat.AA.data
+hladat.AA.info
+
+# Access HLA allele dosages and metadata
+hladat.HLA.data
+hladat.HLA.info
+
+# Access SNP genotypes and metadata
+hladat.SNP.data
+hladat.SNP.info
+```
+
+The `HLAdata` object supports both hard-called genotypes and
+dosage-based data, and provides utilities for minor allele
+frequency filtering and genotype probability conversion.
+
+Most statistical functions in `hapy` operate directly on
+the `HLAdata` object. However, users can also extract and
+combine genotype data into standard pandas DataFrames for
+custom statistical analyses, as described below.
+
+## Reading HLA genotype data
+
+`hapy` provides several functions for importing HLA genotype data
+into an `HLAdata` object.
+
+| Function | Input format |
+|---|---|
+| `hp.read_plink()` | PLINK genotype files |
+| `hp.read_bgl()` | BEAGLE genotype (phased hardcall) files |
+| `hp.read_gprobs()` | BEAGLE genotype probability files |
+| `hp.read_dosage()` | BEAGLE genotype dosage files |
+| `hp.map_hla_alleles()` | HLA allele calls from typing or sequencing |
+
+For imputed HLA data, PGEN is the recommended format as it
+preserves fractional genotype dosages.
+
+```python
+import hapy as hp
+
+hladat = hp.read_plink(
+    "imputed",
+    format="pgen",
+    load_types=("HLA", "AA", "SNP"),
+    simpleQC=False,
+)
+```
+
+The `load_types` argument allows users to selectively load HLA
+alleles, amino acid residues or SNPs. Default loads everything.
+
+## Quality control
+
+### Minor allele frequency (MAF) filtering
+
+Variants can be filtered by minor allele frequency directly
+within the `HLAdata` object using `maf_filter()`.
+
+```python
+# Apply a MAF threshold of 1%.
+hladat.maf_filter(0.01)
+
+# Apply a MAF threshold of 5%, preserving missing dosages.
+hladat.maf_filter(0.05, preserve_missing=True)
+```
+
+This operation modifies the `HLAdata` object in place and
+updates the corresponding genotype data and variant metadata.
+
+For dosage data, `preserve_missing=True` calculates allele
+frequencies using observed samples rather than treating missing
+dosages as zero.
+
+### Imputation quality (R²) filtering
+
+Imputation quality filtering can be performed when importing
+PLINK genotype data.
+
+```python
+hladat = hp.read_plink(
+    "imputed",
+    format="pgen",
+    pvar_R2_column="R2",
+    R2_minimum=0.8,
+    simpleQC=False,
+)
+```
+
+The `pvar_R2_column` argument specifies the imputation quality
+field in the PVAR file. The field name may vary depending on
+the imputation software used.
+
+Alternatively, imputation quality scores can be supplied
+through an external file.
+
+### Considerations for amino acid motif analysis
+
+When constructing amino acid motifs from classical HLA allele
+dosages, retain the complete HLA allele dosage panel before
+applying MAF or imputation quality filtering. Quality control
+can subsequently be applied to the derived amino acid or
+motif dosages.
+
+## Other genotype files into DataFrames
+
+### Reading PLINK genotype data for interaction analysis
 
 Genetic analyses often require integrating data from different sources, particularly 
 when investigating interactions between HLA amino acid variation and genetic variants
@@ -11,7 +145,7 @@ To simplify this process, `hapy` provides `read_genotype`, a utility function
 that reads PLINK genotype files and converts them into pandas DataFrames, allowing them 
 to be readily used in genetic interaction analyses and other downstream applications.
 
-### `read_genotype()`
+#### `read_genotype()`
 
 `hp.read_genotype()` reads PLINK PGEN, BED/BIM/FAM (bfile), or RAW input into a pandas
 DataFrame instead of an `HLAdata` object. Sample IIDs form the index and original
@@ -64,7 +198,7 @@ rejected. Dosages use PLINK's diploid 0–2 scale.
 | `R2_minimum` | `float` | `0.5` | Retain R² strictly greater than this cutoff when a score source is supplied. |
 | `dosage_allele` | `str` or `None` | `None` | `"alt"`, `"ref"` or RAW-only `"counted"`. `None` counts ALT for binary input and the header allele for RAW. Explicit RAW REF/ALT requests require PVAR. |
 
-### Optional imputation R² filtering
+#### Optional imputation R² filtering
 
 ```python
 # Read R² from the PVAR INFO field (use the key in your file, e.g. DR2 or R2).
@@ -83,7 +217,7 @@ Use either `pvar_R2_column` or `filter_R2`, not both. Filtering is disabled
 unless a score source is supplied; setting `R2_minimum` alone does not enable it.
 
 
-### Using the DataFrame in interactions
+#### Using the DataFrame in interactions
 
 With an existing `hladat`, phenotype Series `phenotype` indexed by IID, and
 optional IID-indexed covariate DataFrame `covar`:

@@ -1,3 +1,6 @@
+---
+icon: lucide/database
+---
 # Mapping HLA alleles
 
 ## HLA allele calls to amino acid genotypes

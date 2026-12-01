@@ -1,0 +1,9 @@
+/* Left sidebar: section headings */
+.md-nav--primary .md-nav__item--section > .md-nav__link {
+    color: #c084fc;
+}
+
+/* Active navigation item */
+.md-nav__link--active {
+    color: #fcd34d !important;
+}

@@ -15,16 +15,16 @@ class StandardConfig:
 
     Parameters
     ----------
-    model_type:
+    model_type : str
         "linear" or "logit".
-    n_jobs:
+    n_jobs : int
         Number of parallel workers. Use 1 for sequential.
-    backend:
+    backend : str
         "process" or "thread".
-    batch_size:
+    batch_size : int
         Number of variants handled inside one submitted future (batch-per-future).
         Larger reduces overhead; too large reduces responsiveness and may increase tail latency.
-    chunksize:
+    chunksize : int or None
         Maximum number of *batch futures* in flight at once (submission window).
         Rule of thumb: 2*n_jobs .. 10*n_jobs.
     """
@@ -40,7 +40,9 @@ class InteractionConfig(StandardConfig):
     """
     Configuration for interaction analysis.
 
-    mode:
+    Parameters
+    ----------
+    mode : {'pairwise', 'one_vs_block_omnibus'}, default 'pairwise'
         - "pairwise": test A_col x B_col for all pairs
         - "one_vs_block_omnibus": anchor vs AA-block omnibus (AA must be one side)
     """

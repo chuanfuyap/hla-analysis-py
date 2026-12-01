@@ -20,27 +20,28 @@ class HLAdata:
         Initialize HLAdata object with formatted genome data.
 
         Parameters
-        ------------
-        genomedata: pd.DataFrame
+        ----------
+        genomedata : pd.DataFrame
             dataframe formatted with additional info when reading in the data.
         data_type : str
             'hardcall' or 'softcall' (dosage).
         load_types : tuple
             tuple of strings indicating which types of data to load. Options are 'HLA', 'SNP', and 'AA'.
-        
+
         Notes
-        ------------
+        -----
         The class will create one attribute each for HLA, SNP, and AA data, which are SimpleNamespace objects containing 'data' and 'info' attributes.
-        
+
         The 'data' attribute contains the genotype count/dosage data, while the 'info' attribute contains additional information such as allele IDs, gene names, amino acid positions, and genomic positions.
 
         - 'hardcall' count data stores data as A/T/C/G depending on haplotype or imputation method
         - 'softcall' dosage data stores data as probabilities of the alleles.
 
-        Example:
+        Examples
+        --------
         ```python
         hladat.AA.data  # Pandas DataFrame with AA genotype counts/dosage
-        hladat.AA.info  # Pandas DataFrame with additional information about AA alleles (AA_ID,	GENE,	AA_POS,	POS)
+        hladat.AA.info  # Pandas DataFrame with additional information about AA alleles (AA_ID, GENE,   AA_POS, POS)
         ```
         """
         if not isinstance(genomedata, pd.DataFrame):
@@ -165,19 +166,19 @@ def _qc_prob(dataframe: pd.DataFrame, allele_filter: float, *, preserve_missing:
     Takes softcall/dosage data and perform maf filter
 
     Parameters
-    -----------
-    dataframe:
+    ----------
+    dataframe : pandas.DataFrame
         Beagle dataset to undergo quality control
-    allele_filter: float
-        allele frequency (% of alleles across all samples)
-    preserve_missing: bool
+    allele_filter : float
+        allele-frequency threshold as a fraction of alleles across all samples
+    preserve_missing : bool
         Use observed dosages as the frequency denominator and retain missing
         values. False preserves the legacy zero-filling policy.
-    Returns
-    ------------
-    df: Pandas DataFrame
-        processed dataset
 
+    Returns
+    -------
+    df : pandas.DataFrame
+        processed dataset
     """
     df = dataframe.copy()
     if preserve_missing:
@@ -194,7 +195,12 @@ def dosage_AA(x: pd.DataFrame) -> float:
 
     Parameters
     ----------
-    x: pd.Series
+    x : pandas.Series or pandas.DataFrame
+
+    Returns
+    -------
+    float or pandas.Series
+        Dosage calculated from the genotype probabilities.
     """
     AA, AB, BB, check = x.iloc[0], x.iloc[1], x.iloc[2], x.iloc[3]
 
@@ -207,13 +213,18 @@ def dosage_AA(x: pd.DataFrame) -> float:
 def dosage_HLA_SNP(x: pd.DataFrame, newAT: bool) -> float:
     """
     Dosage computation function FOR SNP/HLA
-    
+
     Parameters
     ----------
-    x: pd.Series
+    x : pandas.Series or pandas.DataFrame
 
-    newAT: boolean
+    newAT : bool
         this is for Michigan HLA imputation output format where it uses A for absence and T for presence, and is of reverse order in alleleA/B.
+
+    Returns
+    -------
+    float or pandas.Series
+        Dosage calculated from the genotype probabilities.
     """
     AA,AB,BB = x.iloc[0],x.iloc[1],x.iloc[2]
 
@@ -225,14 +236,14 @@ def dosage_HLA_SNP(x: pd.DataFrame, newAT: bool) -> float:
 
 def _makedosage_HLA_SNP(dataframe: pd.DataFrame) -> pd.DataFrame:
     """
-    Converts genotype probabilities to dosages, used for HLA/SNP. 
-    
+    Converts genotype probabilities to dosages, used for HLA/SNP.
+
     Parameters
-    -----------
-    dataframe: pd.DataFrame
+    ----------
+    dataframe : pd.DataFrame
         dataframe with
         - index of variant markers
-        - column: ["alleleA", "alleleB", and sample IDs] and 
+        - column: ["alleleA", "alleleB", and sample IDs] and
     """
     at_checks = _checkAT_HLA_SNP(dataframe["alleleA"],dataframe["alleleB"])
 
@@ -255,14 +266,14 @@ def _makedosage_HLA_SNP(dataframe: pd.DataFrame) -> pd.DataFrame:
 
 def _makedosage_AA(dataframe: pd.DataFrame) -> pd.DataFrame:
     """
-    Converts genotype probabilities to dosages, used for AA. 
-    
+    Converts genotype probabilities to dosages, used for AA.
+
     Parameters
-    -----------
-    dataframe: pd.DataFrame
+    ----------
+    dataframe : pd.DataFrame
         dataframe with
         - index of variant markers (AA_ID)
-        - column: ["alleleA", "alleleB", and sample IDs] and 
+        - column: ["alleleA", "alleleB", and sample IDs] and
     """
     # Extract sample names (assumes first two columns are alleleA and alleleB)
     samplenames = dataframe.columns[2:]

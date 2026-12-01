@@ -1,3 +1,6 @@
+---
+icon: lucide/network
+---
 # Interaction analysis
 
 Beyond main-effect association testing, exploring interactions between genetic 

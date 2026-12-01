@@ -50,16 +50,18 @@ def aa_allele_frequency(aminoacid_df, calltype, refAA, effect_allele=None):
 
     Parameters
     ----------
-    aminoacid_df:
+    aminoacid_df : pandas.DataFrame
         The pd.DataFrame that contains the amino acid counts.
-    calltype:
+    calltype : str
         "softcall" or "hardcall".
-    refAA:
-        the reference amino acid as some file types does not store multiple alleles. 
+    refAA : str or None
+        the reference amino acid as some file types does not store multiple alleles.
+    effect_allele : str or None, default None
+        Effect-allele label used when a single dosage column has no residue suffix.
 
     Returns
     -------
-    af_str:
+    af_str : str
         AF for each amino acid present in the variant.
     """
     df = aminoacid_df.drop(columns=["AA_ID"]).copy()
@@ -95,7 +97,7 @@ class AAAdapter:
 
         Parameters
         ----------
-        hladat:
+        hladat : HLAdata
             HLAdat object with hladat.AA.info containing column 'AA_ID'.
 
         Returns

@@ -1,3 +1,6 @@
+---
+icon: lucide/download
+---
 # Installation
 
 We recommend installing hapy in a dedicated Conda environment to avoid dependency conflicts.

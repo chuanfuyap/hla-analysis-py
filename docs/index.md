@@ -1,3 +1,7 @@
+---
+hide: toc
+icon: lucide/house
+---
 # hapy
 
 A Python package for statistical analysis of HLA variation.

@@ -40,9 +40,9 @@ def lrtest(nullmodel, altmodel):
 
     Parameters
     ----------
-    nullmodel:
+    nullmodel : statsmodels results object
         Restricted model.
-    altmodel:
+    altmodel : statsmodels results object
         Full model.
 
     Returns
@@ -51,6 +51,11 @@ def lrtest(nullmodel, altmodel):
         LR statistic.
     p : float
         Chi-square p-value with df = df_model(alt) - df_model(null).
+    dof : float
+        Difference in model degrees of freedom.
+
+    Notes
+    -----
     Taken from:
     https://scientificallysound.org/2017/08/24/the-likelihood-ratio-test-relevance-and-application/
     https://stackoverflow.com/questions/30541543/how-can-i-perform-a-likelihood-ratio-test-on-a-linear-mixed-effect-model
@@ -104,16 +109,21 @@ def anova(nullmodel, altmodel, ytrue, modeltype):
     https://stackoverflow.com/questions/50975774/calculate-residual-deviance-from-scikit-learn-logistic-regression-model
 
     Parameters
-    ------------
-    altmodel: fitted linear model from statsmodel
+    ----------
+    altmodel : statsmodels results object
         the full (alternative) model with "extra" variables of interest in the model
-    nullmodel: fitted linear model from statsmodel
+    nullmodel : statsmodels results object
         the restricted/nested (null) model with "extra" variables of interest removed from the model
+    ytrue : array-like
+        Observed phenotype values, used for logistic-model deviance.
+    modeltype : {'linear', 'logit'}
+        Model type based on the phenotype.
+
     Returns
-    ------------
-    test: float
+    -------
+    test : float
         test statistic
-    p: float
+    p : float
         p-value from the significance testing (<0.05 for altmodel to be significantly better)
     """
 

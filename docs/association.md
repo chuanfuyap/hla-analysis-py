@@ -1,3 +1,6 @@
+---
+icon: lucide/dna
+---
 # HLA Association analyses
 
 ## Amino acid position association analysis

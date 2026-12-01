@@ -1,3 +1,6 @@
+---
+icon: lucide/layers
+---
 # Meta-analysis
 
 Sharing individual-level genetic data is not always possible due to privacy, 

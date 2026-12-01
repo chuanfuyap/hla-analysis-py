@@ -47,9 +47,9 @@ class HLAAdapter:
 
         Returns
         -------
-        geno_df:
+        geno_df : pandas.DataFrame
             IID-indexed numeric feature matrix with columns prefixed "G_hla_".
-        meta:
+        meta : dict
             Dict including VARIANT, and possibly GENE/POS if present in info.
         """
         df = hladat.HLA.data.copy()

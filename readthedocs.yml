@@ -6,8 +6,10 @@ build:
     python: "3.11"
   jobs:
     pre_install:
-      - pip install mkdocs-material
-      - pip install mkdocs-material "mkdocstrings[python]"
+      - pip install zensical mkdocstrings-python black
+      - zensical build
+      - mkdir -p $READTHEDOCS_OUTPUT/html
+      - cp -r site/. $READTHEDOCS_OUTPUT/html/
 
 mkdocs:
   configuration: mkdocs.yml

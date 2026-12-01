@@ -5,13 +5,11 @@ This module provides a small progress helper that:
 - prints progress with `flush=True` (works well on CI/log aggregators)
 - optionally uses tqdm if installed (no hard dependency)
 
-Usage
------
-prog = ProgressPrinter(total=N, desc="standard[AA]", use_tqdm=True)
-...
-prog.update(1)
-...
-prog.close()
+Examples
+--------
+>>> prog = ProgressPrinter(total=N, desc="standard[AA]", use_tqdm=True)
+>>> prog.update(1)
+>>> prog.close()
 """
 
 from __future__ import annotations
@@ -25,9 +23,12 @@ def format_seconds(seconds: float) -> str:
 
     Examples
     --------
-    12.34  -> "12.34s"
-    120.0  -> "2.00m"
-    7200.0 -> "2.00h"
+    >>> format_seconds(12.34)
+    '12.34s'
+    >>> format_seconds(120.0)
+    '2.00m'
+    >>> format_seconds(7200.0)
+    '2.00h'
     """
     if seconds < 60:
         return f"{seconds:.2f}s"
@@ -43,13 +44,13 @@ class ProgressPrinter:
 
     Parameters
     ----------
-    total:
+    total : int
         Total number of tasks expected.
-    desc:
+    desc : str
         Short description prefix used in prints / tqdm bar.
-    use_tqdm:
+    use_tqdm : bool
         If True, tries to use tqdm if installed. Falls back to prints if not available.
-    print_every:
+    print_every : int
         If tqdm is not used, prints an update every N tasks (and always prints at the end).
 
     Notes

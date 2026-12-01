@@ -213,7 +213,13 @@ def read_plink(
     pvar_R2_column : str, optional
         R2 field in PVAR INFO, or a named PVAR column. Requires PVAR input.
         Mutually exclusive with filter_R2.
-    filter_R2, R2_minimum, simpleQC, load_types
+    filter_R2 : str, pathlib.Path, pandas.DataFrame or None
+        Optional imputation R2 scores, as in other hapy readers.
+    R2_minimum : float, default 0.5
+        R2 threshold.
+    simpleQC : bool, default True
+        Whether to apply MAF filtering.
+    load_types : tuple[str, ...], default ('HLA', 'SNP', 'AA')
         As in other `hapy` readers. MAF filtering uses observed dosages and keeps
         missing genotypes missing. load_types selects marker types before allele
         validation and dosage decoding. Only selected biallelic, diploid-scaled
@@ -229,7 +235,7 @@ def read_plink(
     **T** for HLA/AA A/T pairs. Other HLA/AA allele pairs (e.g. A/G or G/T) count
     the labelled ALT allele, as do all SNPs including `SNP_`/`SNPS_` markers.
     The reader preserves allele labels; it does not infer biological amino-acid
-    identities from nucleotide or other surrogate codes. 
+    identities from nucleotide or other surrogate codes.
     """
     return PLINKFileReader(
         fileloc, format=format, pvarfileloc=pvarfileloc,

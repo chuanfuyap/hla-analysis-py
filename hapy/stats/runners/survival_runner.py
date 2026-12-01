@@ -1,8 +1,8 @@
 """
 Survival runner: Cox PH regression per variant (batched).
-P
-Note
-----
+
+Notes
+-----
 lifelines does not support statsmodels formula C() terms, so categorical columns are one-hot encoded
 in preprocess.build_survival_table().
 """

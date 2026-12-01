@@ -82,9 +82,10 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
     on selected positions, while motif selection compares existing and
     expanded motif models.
 
+    Parameters not listed below follow :func:`hapy.stats.analyse`.
+
     Parameters
     ----------
-    Parameters not listed below follow :func:`hapy.stats.analyse`.
 
     selection : {"position", "motif", "haplotype"}, default "position"
         Selection method. "haplotype" is an alias for "motif".

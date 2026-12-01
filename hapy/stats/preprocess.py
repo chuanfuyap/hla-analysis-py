@@ -37,7 +37,7 @@ def fam_index(famfile: pd.DataFrame) -> pd.Index:
 
     Parameters
     ----------
-    famfile:
+    famfile : pandas.DataFrame or None
         Must contain column 'IID'.
 
     Returns
@@ -54,7 +54,7 @@ def _maybe_recode_binary_12_to_01(ys: pd.Series) -> pd.Series:
 
     Parameters
     ----------
-    ys:
+    ys : pandas.Series
         Phenotype series.
 
     Returns
@@ -74,9 +74,9 @@ def prepare_y(famfile: pd.DataFrame, y=None) -> pd.Series:
 
     Parameters
     ----------
-    famfile:
+    famfile : pandas.DataFrame or None
         DataFrame containing 'IID' and 'PHENO' (if y is None).
-    y:
+    y : pandas.Series, array-like or None
         - None: uses famfile['PHENO']
         - pd.Series: reindexed to famfile IIDs
         - array-like: assumed aligned to famfile row order
@@ -145,11 +145,11 @@ def prepare_covar(covar, index: pd.Index) -> pd.DataFrame | None:
 
     Parameters
     ----------
-    covar:
+    covar : pandas.DataFrame, str, pathlib.Path or None
         - None
         - pd.DataFrame indexed by IID
         - str path to CSV (index_col=0)
-    index:
+    index : pandas.Index
         Desired index (IIDs) to align to.
 
     Returns
@@ -183,11 +183,11 @@ def subset_samples_beagle_orientation(data: pd.DataFrame, sample_ids: pd.Index, 
 
     Parameters
     ----------
-    data:
+    data : pandas.DataFrame
         Beagle-like genotype frame with variants as rows and sample IDs as columns.
-    sample_ids:
+    sample_ids : pandas.Index
         IID list/index (strings).
-    call_type:
+    call_type : str
         - "softcall": expected columns are IIDs
         - "hardcall": expected columns include IID and IID.1
 
@@ -219,7 +219,8 @@ def _case_control_counts(abt: pd.DataFrame) -> dict:
 
     Returns
     -------
-    dict with N_case, N_control
+    dict
+        N_case and N_control.
     """
     yy = abt["Y"]
     vals = set(pd.unique(yy))
@@ -234,18 +235,18 @@ def make_model_table(geno_df: pd.DataFrame, y: pd.Series, cov: pd.DataFrame | No
 
     Parameters
     ----------
-    geno_df:
+    geno_df : pandas.DataFrame
         Genotype/features DataFrame indexed by IID.
-    y:
+    y : pandas.Series, array-like or None
         Phenotype series indexed by IID (name 'Y').
-    cov:
+    cov : pandas.DataFrame or None
         Optional covariate DataFrame indexed by IID.
 
     Returns
     -------
-    abt:
+    abt : pandas.DataFrame
         Final modelling DataFrame with columns geno + cov + Y.
-    qc:
+    qc : dict
         Dict with:
           - N_total: total rows before dropping
           - N_missing_Y: count of missing Y before dropping

@@ -1,5 +1,7 @@
 site_name: hapy
 docs_dir: docs
+extra_css:
+  - stylesheets/extra.css
 
 theme:
   name: material
@@ -58,12 +60,15 @@ nav:
   - Installation: installation.md
   - User Guide:
       - Data preparation: dataframe_prep.md
+      - HLA allele mapping: allele_mapping.md
       - Association analysis: association.md
       - Conditional analysis: stepwise.md
       - Interaction analysis: interaction.md
       - Survival analysis: survival.md
       - Meta-analysis: meta_analysis.md
       - Visualisation: visualisation.md
+  - Tutorial:
+      - Rheumatoid arthritis fine mapping: tutorial/ra_finemapping.md
   - API Reference:
       - Data structures: api/data.md
       - Statistics: api/stats.md

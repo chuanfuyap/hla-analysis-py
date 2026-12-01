@@ -47,9 +47,9 @@ class SNPAdapter:
 
         Returns
         -------
-        geno_df:
+        geno_df : pandas.DataFrame
             IID-indexed numeric feature matrix with columns prefixed "G_snp_".
-        meta:
+        meta : dict
             Dict including VARIANT and possibly POS.
         """
         df = hladat.SNP.data.copy()

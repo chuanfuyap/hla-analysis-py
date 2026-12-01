@@ -47,7 +47,7 @@ def meta_analyse(fileloc, data_type, beta="Beta", se="StdErr",
         Optional encoded feature column for HLA/SNP interactions. Included in
         interaction keys when present; None disables this component.
     sep : str, default ","
-        Cohort-file delimiter. Use "\t" for tab-separated exports.
+        Cohort-file delimiter. Use ``"\\t"`` for tab-separated exports.
 
     Returns
     -------

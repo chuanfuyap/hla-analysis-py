@@ -1,3 +1,6 @@
+---
+icon: lucide/database
+---
 # Survival analysis
 
 While conventional genetic association analyses investigate whether genetic variation 

@@ -69,23 +69,24 @@ def parallel_imap_batched(
 
     Parameters
     ----------
-    fn
+    fn : callable
         Per-item worker function. Must be module-scope picklable for process backend.
-    items
+    items : iterable
         Items to process.
-    n_jobs
+    n_jobs : int
         Number of workers. If <= 1, runs sequentially.
-    backend
+    backend : str
         "process" or "thread".
-    batch_size
+    batch_size : int
         Number of items handled inside one submitted future.
-    max_in_flight
+    max_in_flight : int or None
         Maximum number of batch-futures in flight at once.
         Default: 2 * n_jobs.
 
     Yields
     ------
-    Per-item results in batch-completion order.
+    R
+        Per-item results in batch-completion order.
     """
     if n_jobs <= 1:
         for x in items:

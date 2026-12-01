@@ -45,22 +45,22 @@ def analyse(
 
     Parameters
     ----------
-    hladat : pandas.DataFrame or None, default None
+    hladat : HLAdata
         Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
     famfile : pandas.DataFrame or None, default None
         PLINK Fam file imported with read_famfile:
         - IID: sample identifier
         - PHENO: phenotype (if y is not provided). Binary PLINK-style {1,2} is auto-recoded to {0,1}.
-    config:
+    config : StandardConfig
         StandardConfig specifying model type ("linear" or "logit") and parallel settings.
     kind : {'AA', 'HLA', 'SNP'}
         Which genotype block to analyse. Must be one of: "AA", "HLA", "SNP".
-    covar: pandas.DataFrame, str, pathlib.Path or None, default None
+    covar : pandas.DataFrame, str, pathlib.Path or None, default None
         Optional covariate table:
         - pandas DataFrame indexed by IID, or
         - str path to a CSV with IID as its index (index_col=0).
         Covariates may be numeric and/or categorical strings.
-    y:
+    y : pandas.Series, array-like or None
         Optional phenotype override:
         - None: use famfile.PHENO
         - pandas Series indexed by IID
@@ -191,7 +191,7 @@ def analyse_many(
     ...     phenotypes=phenotypes[['T1D', 'RA', 'IBD']], covar=covar)
     >>> ra_results = results['RA']
     >>> for name, result in results.items():
-    ...     result.to_csv(f'output.{name}.txt', sep='\t', index=False)
+    ...     result.to_csv(f'output.{name}.txt', sep='\\t', index=False)
     """
     if kind not in _KIND_MAP:
         raise ValueError(
@@ -276,8 +276,68 @@ def interaction(
     """
     Run interaction testing between two blocks.
 
-    Supported blocks
-    ----------------
+    Parameters
+    ----------
+    hladat : HLAdata
+        Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
+    famfile : pandas.DataFrame or None, default None
+        PLINK Fam file imported with read_famfile:
+        - IID: sample identifier
+        - PHENO: phenotype (if y is not provided). Binary PLINK-style {1,2} is auto-recoded to {0,1}.
+    covar : pandas.DataFrame, str, pathlib.Path or None, default None
+        Optional covariate table:
+        - pandas DataFrame indexed by IID, or
+        - str path to a CSV with IID as its index (index_col=0).
+        Covariates may be numeric and/or categorical strings.
+    y : pandas.Series, array-like or None
+        Same meaning as analyse(...).
+    config : InteractionConfig
+        InteractionConfig with model_type and mode, plus parallel settings.
+    kind, partner_kind : str
+        Block types.
+    variant_filter : callable or None
+        Optional callable(ctx)->bool selecting A-side variants before building
+        genotype blocks. Context contains analysis="interaction", side="A",
+        kind, variant_id, reader metadata and geno_cols=[]. Reuse standard
+        ID/gene filter helpers. Conditioning variants remain available.
+    pair_filter : callable or None
+        Optional callable(ctx)->bool for dropping specific A/B pairs or columns.
+        Context schema is documented in hapy.stats.filters.
+    cov_block_cols : list[str] or None
+        Required if partner_kind="COV". These covariate columns are treated as block B features.
+    baseline_covar_cols : list[str] or None
+        Optional list of covariate columns to always include as baseline adjustment.
+        If omitted:
+          - when partner_kind not in {"COV"}: baseline = all covar columns
+          - when partner_kind == "COV": baseline = all covar columns except the current tested partner
+        (For partner_kind="DF", baseline defaults to all covar columns.)
+    partner_data : pandas.DataFrame or None
+        Required if partner_kind="DF".
+        IID-indexed dataframe (index must match famfile IID / modelling IID set).
+        Columns are treated as block B features (each column interacts with each A column in pairwise mode).
+    condition_on : str, sequence of str or None
+        Optional A-side same-kind variant id or list of variant ids to include as conditioning covariates.
+        Any tested task whose A-side variant is in this set is not modeled.
+    residue : bool, default False
+        Include QC-passing reference AA residue interactions. Only supported
+        in config.mode="pairwise", with AA on at least one side.
+    verbose : bool, default True
+        Progress reporting controls.
+    use_progress_bar : bool, default False
+        Progress reporting controls.
+    print_every : int, default 500
+        Progress reporting controls.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Pairwise mode: one row per (A_col, B_col) test.
+        Omnibus mode: one row per (partner_col, AA_block_variant) test.
+
+    Notes
+    -----
+    **Supported blocks**
+
     - kind: "AA" | "HLA" | "SNP"
     - partner_kind: "AA" | "HLA" | "SNP" | "COV" | "DF"
 
@@ -285,8 +345,8 @@ def interaction(
     - partner_kind="COV" uses covariate columns as block B features (cov_block_cols required)
     - partner_kind="DF"  uses an external IID-indexed dataframe as block B features (partner_data required)
 
-    Interaction modes
-    -----------------
+    **Interaction modes**
+
     - mode="pairwise":
         Tests each feature column from A against each feature column from B:
           Base: Y ~ baseline_covars + A + B
@@ -300,55 +360,12 @@ def interaction(
         IMPORTANT RULE: This mode is only supported when AA is one of the blocks
         (regardless of whether AA is on A or B). The partner side may be genotypes, COV, or DF.
 
-    Conditional A-side adjustment
-    -----------------------------
+    **Conditional A-side adjustment**
+
     - condition_on:
         Optional same-kind A-side variant(s) to add to the covariate dataframe as adjustment terms.
         These are built using the same adapter as A.
         Any task whose tested A variant is itself listed in condition_on is skipped entirely.
-
-    Parameters
-    ----------
-    hladat, famfile, covar, y:
-        Same meaning as analyse(...).
-    config:
-        InteractionConfig with model_type and mode, plus parallel settings.
-    kind, partner_kind:
-        Block types.
-    variant_filter:
-        Optional callable(ctx)->bool selecting A-side variants before building
-        genotype blocks. Context contains analysis="interaction", side="A",
-        kind, variant_id, reader metadata and geno_cols=[]. Reuse standard
-        ID/gene filter helpers. Conditioning variants remain available.
-    pair_filter:
-        Optional callable(ctx)->bool for dropping specific A/B pairs or columns.
-        Context schema is documented in hapy.stats.filters.
-    cov_block_cols:
-        Required if partner_kind="COV". These covariate columns are treated as block B features.
-    baseline_covar_cols:
-        Optional list of covariate columns to always include as baseline adjustment.
-        If omitted:
-          - when partner_kind not in {"COV"}: baseline = all covar columns
-          - when partner_kind == "COV": baseline = all covar columns except the current tested partner
-        (For partner_kind="DF", baseline defaults to all covar columns.)
-    partner_data:
-        Required if partner_kind="DF".
-        IID-indexed dataframe (index must match famfile IID / modelling IID set).
-        Columns are treated as block B features (each column interacts with each A column in pairwise mode).
-    condition_on:
-        Optional A-side same-kind variant id or list of variant ids to include as conditioning covariates.
-        Any tested task whose A-side variant is in this set is not modeled.
-    residue : bool, default False
-        Include QC-passing reference AA residue interactions. Only supported
-        in config.mode="pairwise", with AA on at least one side.
-    verbose, use_progress_bar, print_every:
-        Progress reporting controls.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Pairwise mode: one row per (A_col, B_col) test.
-        Omnibus mode: one row per (partner_col, AA_block_variant) test.
     """
     adapter_a, adapter_b = _interaction_adapters(
         hladat, config, kind, partner_kind, residue, cov_block_cols, partner_data)
@@ -395,17 +412,75 @@ def interaction_many(
     use_progress_bar: bool = False,
     print_every: int = 500,
 ) -> dict[str, pd.DataFrame]:
-    """Run the same interaction model separately for each phenotype column.
+    """
+    Run the same interaction model separately for each phenotype column.
 
-    phenotypes is a nonempty dataframe indexed by unique sample IIDs, with
-    unique nonblank string column names. All columns share config and the
-    remaining arguments follow interaction(). Genotype blocks, covariates,
-    conditioning predictors and tasks are prepared once. Each task loops through
-    the phenotypes in one worker pool. Each phenotype has
-    its own complete-case samples, QC counts, frequencies and model results.
+    Parameters
+    ----------
+    hladat : HLAdata
+        Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
+    famfile : pandas.DataFrame or None, default None
+        PLINK Fam file imported with read_famfile:
+        - IID: sample identifier
+        - PHENO: phenotype (if y is not provided). Binary PLINK-style {1,2} is auto-recoded to {0,1}.
+    covar : pandas.DataFrame, str, pathlib.Path or None, default None
+        Optional covariate table:
+        - pandas DataFrame indexed by IID, or
+        - str path to a CSV with IID as its index (index_col=0).
+        Covariates may be numeric and/or categorical strings.
+    phenotypes : pandas.DataFrame
+        Nonempty table indexed by unique sample IIDs. Each uniquely named,
+        nonblank string column is one phenotype and becomes a result dict key.
+        Missing values and PLINK {1, 2} recoding are handled per phenotype.
+        Select desired columns before passing the table.
+    config : InteractionConfig
+        InteractionConfig with model_type and mode, plus parallel settings.
+    kind, partner_kind : str
+        Block types.
+    variant_filter : callable or None
+        Optional callable(ctx)->bool selecting A-side variants before building
+        genotype blocks. Context contains analysis="interaction", side="A",
+        kind, variant_id, reader metadata and geno_cols=[]. Reuse standard
+        ID/gene filter helpers. Conditioning variants remain available.
+    pair_filter : callable or None
+        Optional callable(ctx)->bool for dropping specific A/B pairs or columns.
+        Context schema is documented in hapy.stats.filters.
+    cov_block_cols : list[str] or None
+        Required if partner_kind="COV". These covariate columns are treated as block B features.
+    baseline_covar_cols : list[str] or None
+        Optional list of covariate columns to always include as baseline adjustment.
+        If omitted:
+          - when partner_kind not in {"COV"}: baseline = all covar columns
+          - when partner_kind == "COV": baseline = all covar columns except the current tested partner
+        (For partner_kind="DF", baseline defaults to all covar columns.)
+    partner_data : pandas.DataFrame or None
+        Required if partner_kind="DF".
+        IID-indexed dataframe (index must match famfile IID / modelling IID set).
+        Columns are treated as block B features (each column interacts with each A column in pairwise mode).
+    condition_on : str, sequence of str or None
+        Optional A-side same-kind variant id or list of variant ids to include as conditioning covariates.
+        Any tested task whose A-side variant is in this set is not modeled.
+    residue : bool, default False
+        Include QC-passing reference AA residue interactions. Only supported
+        in config.mode="pairwise", with AA on at least one side.
+    verbose : bool, default True
+        Progress reporting controls.
+    use_progress_bar : bool, default False
+        Progress reporting controls.
+    print_every : int, default 500
+        Progress reporting controls.
 
-    Returns a dictionary of result dataframes in phenotype-column order.
-    No files are written automatically.
+    Returns
+    -------
+    dict[str, pandas.DataFrame]
+        One independent result table per phenotype, in input column order.
+        Each has its own complete-case samples, QC counts, frequencies and
+        interaction statistics. No files are written automatically.
+
+    Notes
+    -----
+    Genotype blocks, covariates, conditioning predictors and interaction tasks
+    are prepared once. Each task fits all phenotypes within one worker pool.
 
     Examples
     --------
@@ -413,7 +488,7 @@ def interaction_many(
     ...     hladat, config, kind="AA", partner_kind="COV",
     ...     phenotypes=phenotypes, covar=covar, cov_block_cols=["exposure"])
     >>> for name, result in results.items():
-    ...     result.to_csv(f"output.{name}.txt", sep="\t", index=False)
+    ...     result.to_csv(f"output.{name}.txt", sep="\\t", index=False)
     """
     adapter_a, adapter_b = _interaction_adapters(
         hladat, config, kind, partner_kind, residue, cov_block_cols, partner_data)
@@ -459,24 +534,24 @@ def survival(
 
     Parameters
     ----------
-    hladat:
+    hladat : HLAdata
         HLAdat genotype object.
-    famfile:
+    famfile : pandas.DataFrame
         Sample table containing at least IID. (PHENO is not used by survival.)
-    config:
+    config : SurvivalConfig
         SurvivalConfig specifying parallel settings.
-    kind:
+    kind : str
         "AA" | "HLA" | "SNP"
-    event_time:
+    event_time : pandas.DataFrame
         DataFrame containing survival endpoints with columns:
         - sample_id: matches famfile.IID
         - time: duration
         - event: 1 if event occurred, 0 if censored
         Exactly one endpoint row per sample; time must be positive.
-    covar:
+    covar : pandas.DataFrame, str, pathlib.Path or None
         Optional static covariates indexed by IID (or CSV path).
         Categorical covariates are one-hot encoded automatically (drop_first=True).
-    dynamic_covar:
+    dynamic_covar : pandas.DataFrame or None
         Optional time-varying covariates DataFrame with columns including:
         - sample_id
         - time
@@ -485,9 +560,13 @@ def survival(
         Values carry forward into start/stop intervals fitted with CoxTimeVaryingFitter.
         Missing update cells mean no change. Samples missing a baseline dynamic
         value are excluded. Updates at/after the endpoint are ignored.
-    variant_filter:
+    variant_filter : callable or None
         Optional callable(ctx)->bool to skip variants.
-    verbose, use_progress_bar, print_every:
+    verbose : bool, default True
+        Progress reporting controls.
+    use_progress_bar : bool, default False
+        Progress reporting controls.
+    print_every : int, default 100
         Progress reporting controls.
 
     Returns

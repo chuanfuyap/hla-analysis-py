@@ -41,12 +41,16 @@ def breakitup(variantID: str):
 
     Returns
     -------
-    Tuple[str, str, str, str, str]
-        idname: Cleaned up ID.
-        variantype: Variant type (SNP, HLA, AA, etc.).
-        genename: Name of gene if amino acid variant.
-        aapos: Amino acid position number (or NaN).
-        genepos: Genomic coordinate (or NaN).
+    idname : str
+        Cleaned up ID.
+    variantype : str
+        Variant type (SNP, HLA, AA, etc.).
+    genename : str or float
+        Name of gene if amino acid variant, or NaN.
+    aapos : str or float
+        Amino acid position number (or NaN).
+    genepos : str or float
+        Genomic coordinate (or NaN).
     """
     tmpID = variantID.replace("*", "_").replace("SNPS_", "SNP_")
     tokens = tmpID.split("_")
@@ -160,7 +164,7 @@ class GenomicsFileReader(abc.ABC):
 
     Parameters
     ----------
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File path for imputation quality filtering.
     R2_minimum : float, default 0.5
         R2 threshold for variant imputation quality.
@@ -303,10 +307,11 @@ class FamFileReader(GenomicsFileReader):
     fileloc : str
         File path to .fam file.
 
-    Returns
-    -------
-    pd.DataFrame
-        DataFrame with columns ['FID', 'IID', 'FAT', 'MOT', 'SEX', 'PHENO'].
+    Notes
+    -----
+    The ``read()`` method returns ``pd.DataFrame``.
+
+    DataFrame with columns ['FID', 'IID', 'FAT', 'MOT', 'SEX', 'PHENO'].
     """
     def __init__(self, fileloc: str):
         super().__init__()
@@ -329,7 +334,7 @@ class BGLFileReader(GenomicsFileReader):
     ----------
     fileloc : str
         File path to Beagle file (.bgl).
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
@@ -338,10 +343,11 @@ class BGLFileReader(GenomicsFileReader):
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
-    Returns
-    -------
-    HLAdata
-        HLAdat object containing processed genotype data.
+    Notes
+    -----
+    The ``read()`` method returns ``HLAdata``.
+
+    HLAdat object containing processed genotype data.
     """
     def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
@@ -364,7 +370,7 @@ class GProbsFileReader(GenomicsFileReader):
     ----------
     fileloc : str
         File path to Beagle probability file.
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
@@ -373,10 +379,11 @@ class GProbsFileReader(GenomicsFileReader):
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
-    Returns
-    -------
-    HLAdata
-        HLAdat object containing processed genotype probability data.
+    Notes
+    -----
+    The ``read()`` method returns ``HLAdata``.
+
+    HLAdat object containing processed genotype probability data.
     """
     def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
@@ -402,7 +409,7 @@ class DosageFileReader(GenomicsFileReader):
         File path to dosage file.
     phasedfileloc : str
         File path to phased genotype file (for sample IDs).
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
@@ -411,10 +418,11 @@ class DosageFileReader(GenomicsFileReader):
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
-    Returns
-    -------
-    HLAdata
-        HLAdat object containing processed dosage data.
+    Notes
+    -----
+    The ``read()`` method returns ``HLAdata``.
+
+    HLAdat object containing processed dosage data.
     """
     def __init__(self, dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
@@ -458,7 +466,7 @@ def read_bgl(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 
     ----------
     fileloc : str
         File location of the Beagle (phased) file.
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.
@@ -483,7 +491,7 @@ def read_gprobs(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float
     ----------
     fileloc : str
         File location of the Beagle probability file.
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.
@@ -510,7 +518,7 @@ def read_dosage(dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str]
         File location of the dosage file.
     phasedfileloc : str
         File location of the phase file (for sample IDs).
-    filter_R2 : Optional[str], default None
+    filter_R2 : str, pandas.DataFrame or None, default None
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.

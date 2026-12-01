@@ -27,18 +27,18 @@ def makehaplodf(aa_df: pd.DataFrame, basicQC: bool = True) -> tuple[pd.DataFrame
 
     Parameters
     ----------
-    aa_df:
+    aa_df : pandas.DataFrame
         DataFrame containing variants (rows) for a single AA position/gene and samples (columns).
         Must include an 'AA_ID' column.
-    basicQC:
+    basicQC : bool
         If True, drop haplotypes with frequency <= 0.005 or >= 0.995.
 
     Returns
     -------
-    haplo_df:
+    haplo_df : pandas.DataFrame
         DataFrame indexed by sample ID (without .1 suffix), columns are haplotype strings,
         values are haplotype counts (0/1/2).
-    amino_acids:
+    amino_acids : list[str]
         List of simplified amino acid labels corresponding to haplotypes.
     """
     df = aa_df.copy()
@@ -72,14 +72,14 @@ def makehaploprob(aa_df: pd.DataFrame, basicQC: bool = True) -> pd.DataFrame:
 
     Parameters
     ----------
-    aa_df:
+    aa_df : pandas.DataFrame
         DataFrame with AA variants (rows) and samples (columns), includes 'AA_ID' column.
-    basicQC:
+    basicQC : bool
         If True, drop alleles with frequency <= 0.005 or >= 0.995.
 
     Returns
     -------
-    df:
+    df : pandas.DataFrame
         DataFrame indexed by sample IDs, columns are amino acid letters (non-ambiguous),
         values are dosages.
     """
@@ -117,13 +117,13 @@ def checkAAblock(aablock: list[str]) -> str:
 
     Parameters
     ----------
-    aablock:
+    aablock : list[str]
         List of composite amino acid labels.
 
     Returns
     -------
-    str:
-        Representative AA (single character) if resolvable, else a composite label or empty string.
+    str or list[str]
+        Representative AA (single character) if resolvable, else the original block or an empty string.
     """
     aminoacids = [list(i) for i in aablock]
     aminoacids = [x for i in aminoacids for x in i]
@@ -149,14 +149,14 @@ def get_aminoacids(idlist: list[str] | pd.Index, haplotypes: list[str] | pd.Inde
 
     Parameters
     ----------
-    idlist:
+    idlist : list[str] or pandas.Index
         Variant IDs containing the AA suffix, e.g. 'AA_A_19_..._F'
-    haplotypes:
+    haplotypes : list[str] or pandas.Index
         Haplotype strings composed of presence/absence characters.
 
     Returns
     -------
-    list[str]:
+    list[str]
         Simplified amino acid labels per haplotype.
     """
     aalist = np.array([i.split("_")[-1] for i in idlist])
@@ -182,14 +182,14 @@ def getRefAA(haplo: str, aalist: list[str] | pd.Index) -> str:
 
     Parameters
     ----------
-    haplo:
+    haplo : str
         Haplotype string.
-    aalist:
+    aalist : list[str] or pandas.Index
         List/Index of AA variant IDs.
 
     Returns
     -------
-    str:
+    str or list[str]
         Reference AA label.
     """
     haplo = np.array(list(haplo))
@@ -212,15 +212,15 @@ def obt_haplo_hard(aadf: pd.DataFrame, retain_reference: bool = False) -> tuple[
 
     Returns
     -------
-    haplodf:
+    haplodf : pandas.DataFrame
         Haplotype count matrix (samples x haplotypes), possibly with reference dropped.
-    AAcount:
+    AAcount : int
         Number of amino acids/haplotypes considered for decision logic.
-    refAA:
+    refAA : str or None
         The reference amino acid label.
-    aalist:
+    aalist : list[str]
         Amino acids list.
-    haplocount:
+    haplocount : int
         Number of haplotype columns after dropping reference/missing.
     """
     reference = None
@@ -288,9 +288,9 @@ def obt_haplo_soft(aadf: pd.DataFrame, infodf: pd.DataFrame, retain_reference: b
 
     Parameters
     ----------
-    aadf:
+    aadf : pandas.DataFrame
         Subset AA dataframe for a single AA_ID.
-    infodf:
+    infodf : pandas.DataFrame
         Matching info subset for the AA_ID.
     retain_reference : bool, default False
         Keep the original QC-passing reference dosage, without changing reference
@@ -300,15 +300,15 @@ def obt_haplo_soft(aadf: pd.DataFrame, infodf: pd.DataFrame, retain_reference: b
 
     Returns
     -------
-    haplodf:
+    haplodf : pandas.DataFrame
         Dosage matrix (samples x alleles) with reference dropped for multi-allelic case.
-    AAcount:
+    AAcount : int
         Count used by legacy branching (>=3 => omnibus; ==2 => univariate; else skip).
-    refAA:
+    refAA : str or None
         Reference AA label.
-    aalist:
+    aalist : list[str]
         List of alleles/labels.
-    haplocount:
+    haplocount : int
         Number of columns after reference dropping.
     """
     reference = None

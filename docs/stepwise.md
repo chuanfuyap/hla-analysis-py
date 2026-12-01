@@ -1,4 +1,6 @@
-
+---
+icon: lucide/list-tree
+---
 # Stepwise Conditional Analysis
 
 In genetic association analysis, linkage disequilibrium (LD), where variants are inherited together, can result in multiple correlated variants showing significant associations with the same phenotype. This makes it difficult to identify independent association signals. One way to address this is through stepwise conditional analysis, where significant variants are added to the model and association analysis is repeated to identify additional signals.
