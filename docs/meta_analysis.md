@@ -89,7 +89,7 @@ Use the same column mapping and delimiter for all cohort tables in a call. `sep=
 
 Optional count columns may be absent. Set a count parameter to `None` to disable it. The selected counts are mapped internally to the weighting fields; unrelated existing count columns do not override that selection.
 
-## ## Weights and outputs
+## Weights and outputs
 
 - **Inverse-variance weighting (IVW):** Combines effect estimates using inverse-variance weights (`1/SE²`), reporting a combined coefficient, standard error and two-sided P-value.
 - **Stouffer's method:** Combines P-values using [`scipy.stats.combine_pvalues()`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.combine_pvalues.html) with sample-size weights. P-values are transformed into Z-scores using `norm.isf(P)`, without incorporating effect direction.
