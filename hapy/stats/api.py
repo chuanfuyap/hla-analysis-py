@@ -16,7 +16,6 @@ import pandas as pd
 from .types import StandardConfig, InteractionConfig, SurvivalConfig
 from .runners.standard_runner import run_standard, run_standard_many
 from .runners.interaction_runner import run_interaction, run_interaction_many
-from .runners.survival_runner import run_survival
 
 from .adapters.aa import AAAdapter
 from .adapters.hla import HLAAdapter
@@ -592,6 +591,17 @@ def survival(
     
     if not hasattr(hladat, kind):
         raise ValueError(f"{kind} not loaded. Please read the file type into HLAdat object.")
+
+    try:
+        from .runners.survival_runner import run_survival
+    except ModuleNotFoundError as exc:
+        # Only report a missing optional dependency; preserve other import failures.
+        if exc.name != "lifelines":
+            raise
+        raise ImportError(
+            "Survival analysis requires lifelines. Install it using: "
+            "pip install 'hla-hapy[survival]'"
+        ) from exc
 
     adapter = _KIND_MAP[kind]
     return run_survival(

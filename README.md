@@ -71,6 +71,12 @@ pip install hla-hapy # installs hapy
 ```
 
 
+For survival analysis, install the optional dependencies:
+
+```bash
+pip install "hla-hapy[survival]"
+```
+
 ## Quick Start
 
 ### PLINK input

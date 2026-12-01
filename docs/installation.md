@@ -20,6 +20,12 @@ hapy can be installed from PyPI using pip:
 pip install hla-hapy
 ```
 
+For survival analysis, install the optional dependencies:
+
+```bash
+pip install "hla-hapy[survival]"
+```
+
 ## Verify installation
 
 ```python
