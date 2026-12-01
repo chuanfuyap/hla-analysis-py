@@ -22,6 +22,8 @@ extra:
 
 theme:
   name: material
+  icon:
+    logo: lucide/dna
 
   palette:
     - scheme: slate
