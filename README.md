@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/hla-hapy?logo=pypi&logoColor=white)](https://pypi.org/project/hla-hapy/)
 [![Python](https://img.shields.io/pypi/pyversions/hla-hapy?logo=python&logoColor=white)](https://pypi.org/project/hla-hapy/)
 [![License](https://img.shields.io/github/license/chuanfuyap/hla-analysis-py)](https://github.com/chuanfuyap/hla-analysis-py)
-[![Downloads](https://img.shields.io/pypi/dm/hla-hapy)](https://pypi.org/project/hla-hapy/)
+[![Downloads](https://img.shields.io/pepy/dt/hla-hapy?label=Total%20downloads)](https://pepy.tech/projects/hla-hapy)
 
 A Python framework for HLA association analysis and fine-mapping in immunogenetic studies.
 
