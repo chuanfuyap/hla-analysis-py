@@ -18,6 +18,10 @@ Supported input formats include:
 - Beagle-derived genotype formats
 - HLA allele calls and amino acid dosage data
 
+## Documentation
+
+Full documentation, tutorials and API reference are available at
+[hapy.readthedocs.io](https://hapy.readthedocs.io/).
 
 ## Features
 
