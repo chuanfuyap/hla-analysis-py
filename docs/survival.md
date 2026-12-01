@@ -140,7 +140,7 @@ predictors. Predictor names cannot use the reserved structural names
 
 `hapy` automatically constructs the intervals required for time-varying Cox regression. The endpoint table must still contain one row per subject.
 
-## ## What is tested?
+## What is tested?
 
 `hapy` performs two types of Cox association tests:
 
