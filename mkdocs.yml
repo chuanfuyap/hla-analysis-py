@@ -23,7 +23,7 @@ extra:
 theme:
   name: material
   icon:
-    logo: lucide/dna
+    logo: lucide/smile
 
   palette:
     - scheme: slate

@@ -1,5 +1,5 @@
 ---
-icon: lucide/database
+icon: lucide/replace
 ---
 # Mapping HLA alleles
 
