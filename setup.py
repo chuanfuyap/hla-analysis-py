@@ -49,6 +49,7 @@ setup(name="hla-hapy",
     url="https://github.com/chuanfuyap/haplo-analysis-py",
         project_urls={
             "Issues": "https://github.com/chuanfuyap/haplo-analysis-py/issues",
+            "Documentation": "https://hapy.readthedocs.io/",
         },
         license_files=["LICENSE"],
         classifiers=[
