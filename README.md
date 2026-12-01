@@ -1,4 +1,9 @@
 # hla-analysis-python (hapy)
+[![Documentation](https://readthedocs.org/projects/hapy/badge/?version=latest)](https://hapy.readthedocs.io/en/latest/)
+[![PyPI](https://img.shields.io/pypi/v/hla-hapy?logo=pypi&logoColor=white)](https://pypi.org/project/hla-hapy/)
+[![Python](https://img.shields.io/pypi/pyversions/hla-hapy?logo=python&logoColor=white)](https://pypi.org/project/hla-hapy/)
+[![License](https://img.shields.io/github/license/chuanfuyap/hla-analysis-py)](https://github.com/chuanfuyap/hla-analysis-py)
+[![Downloads](https://img.shields.io/pypi/dm/hla-hapy)](https://pypi.org/project/hla-hapy/)
 
 A Python framework for HLA association analysis and fine-mapping in immunogenetic studies.
 
@@ -13,7 +18,6 @@ Supported input formats include:
 - Beagle-derived genotype formats
 - HLA allele calls and amino acid dosage data
 
-[![Documentation Status](https://readthedocs.org/projects/hapy/badge/?version=latest)](https://hapy.readthedocs.io/en/latest/)
 
 ## Features
 
