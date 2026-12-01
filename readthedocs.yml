@@ -4,12 +4,8 @@ build:
   os: ubuntu-26.04
   tools:
     python: "3.11"
-  jobs:
-    pre_install:
-      - pip install zensical mkdocstrings-python black
-      - zensical build
-      - mkdir -p $READTHEDOCS_OUTPUT/html
-      - cp -r site/. $READTHEDOCS_OUTPUT/html/
-
-mkdocs:
-  configuration: mkdocs.yml
+  commands:
+    - pip install zensical "mkdocstrings[python]" black
+    - zensical build
+    - mkdir -p $READTHEDOCS_OUTPUT/html
+    - cp -r site/. $READTHEDOCS_OUTPUT/html/

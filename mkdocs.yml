@@ -5,6 +5,21 @@ extra_css:
 repo_url: https://github.com/chuanfuyap/hla-analysis-py
 repo_name: chuanfuyap/hla-analysis-py
 
+site_description: >
+  A Python framework for statistical analysis of
+  human leukocyte antigen (HLA) genetic variation.
+site_author: Chuan Fu Yap
+site_url: https://hapy.readthedocs.io/
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/chuanfuyap/hla-analysis-py
+      name: hapy on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/hla-hapy/
+      name: hapy on PyPI
+
 theme:
   name: material
 
@@ -27,6 +42,8 @@ theme:
 #    - toc.integrate
     - navigation.sections
     - navigation.expand
+    - content.code.copy
+    - toc.follow
 
 markdown_extensions:
   - pymdownx.arithmatex:
@@ -56,6 +73,12 @@ plugins:
             merge_init_into_class: true
             show_root_full_path: false
             show_category_heading: true
+            show_bases: true
+            show_if_no_docstring: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            signature_crossrefs: true
+            docstring_section_style: table
 
 nav:
   - Home: index.md
