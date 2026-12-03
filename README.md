@@ -149,12 +149,12 @@ hladat.SNP.extradata # returns SNP (that has SNP_ or SNPS_ prefix.) variant by s
 
 ### HLA allele calls
 
-Convert **HLA allele calls into amino acid dosages or `HLAdata` objects**, while preserving **within-gene phasing** for amino acid motif analysis. See [allele mapping and reference building](docs/allele_mapping.md) for reference preparation, genomic coordinate mapping and usage instructions.
+Convert **HLA allele calls into amino acid dosages or `HLAdata` objects**, while preserving **within-gene phasing** for amino acid motif analysis. See [allele mapping and reference building](https://hapy.readthedocs.io/en/latest/allele_mapping/) for reference preparation, genomic coordinate mapping and usage instructions.
 
 ### Running association analyses
 
-See the [association guide](docs/association.md) for more details and
-[bundled example](examples/association/) to have an idea what the data formats should look like.
+See the [association guide](https://hapy.readthedocs.io/en/latest/association/) for more details and
+[bundled example](https://github.com/chuanfuyap/hla-analysis-py/tree/master/docs/examples) to have an idea what the data formats should look like.
 
 ```python
 # load pheno and covariate file with pandas (be sure the index have same ID, these are sample IDs )
@@ -195,8 +195,8 @@ position-level genetic (G×G) interactions. Both functions default to numeric
 amino acid sequence positions within one HLA gene; select it with, for example,
 `genes="DRB1"`. Use `x_axis="genomic"` for physical genomic spacing or
 `x_axis="equally_spaced"` for evenly spaced positions across genes.
-See [visualisation documentation](docs/visualisation.md) and
-[synthetic examples](examples/visualisation/plot_examples.py).
+See [visualisation documentation](https://hapy.readthedocs.io/en/latest/visualisation/) and
+[synthetic examples](https://github.com/chuanfuyap/hla-analysis-py/tree/master/docs/examples/visualisation/plot_examples.py).
 
 ## Status
 

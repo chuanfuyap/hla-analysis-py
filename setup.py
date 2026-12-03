@@ -43,7 +43,10 @@ setup(name="hla-hapy",
         'pgenlib>=0.90,<1',
         'matplotlib>=3.6,<4'
     ],
-    extras_require={"survival": ["lifelines>=0.27.0,<0.30.0"]},
+    extras_require={
+        "survival": ["lifelines>=0.27.0,<0.30.0"],
+        "vcf": ["cyvcf2==0.31.1"],
+    },
     long_description=read("README.md"),
     long_description_content_type="text/markdown",
     url="https://github.com/chuanfuyap/haplo-analysis-py",
