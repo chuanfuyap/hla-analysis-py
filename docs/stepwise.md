@@ -128,7 +128,7 @@ Two LD methods are supported:
 
 The original winner’s LD partners are sorted once, from highest to lowest LD. Each is compared in turn using the selection updated by earlier comparisons; replacements and additions do not introduce new partners.
 
-By default, `ld_criterion="bic"` compares positions using BIC (minimum difference of 2). Alternatively, `ld_criterion="conditional"` uses reciprocal conditional association tests to determine whether to retain, replace or jointly select positions in high LD.
+By default, `ld_criterion="bic"` compares positions using BIC (minimum difference of 2). Alternatively, `ld_criterion="conditional"` uses reciprocal conditional association tests to determine whether to retain, replace or jointly select positions in high LD. AIC comparison is also included.
 
 ```python
 winners = hp.stats.stepwise(

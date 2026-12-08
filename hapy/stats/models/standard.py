@@ -232,7 +232,7 @@ def fit_motif_omnibus(abt: pd.DataFrame, reduced_cols: list[str], expanded_cols:
 
 def fit_position_comparison(abt, a_cols, b_cols, covar_cols, model_type, *, min_delta_bic=2.0,
                             criterion="bic", conditional_threshold=0.01):
-    """Compare two groups of amino acid predictors using BIC and conditional tests.
+    """Compare two groups of amino acid predictors using AIC, BIC and conditional tests.
 
     Models:
       A:  Y ~ covars + a_cols... (e.g. pos11)
@@ -240,7 +240,7 @@ def fit_position_comparison(abt, a_cols, b_cols, covar_cols, model_type, *, min_
       AB: Y ~ covars + a_cols... + b_cols... (e.g. pos11 + pos13)
 
     Fit A, B and A+B with shared covariates and complete-case samples.
-    Return BIC and conditional recommendations, test results and INFO.
+    Return AIC, BIC and conditional test results, recommendations and INFO.
     """
     return _fit_comparison(abt, a_cols, b_cols, a_cols + b_cols, covar_cols,
                            model_type, min_delta_bic=min_delta_bic,
@@ -256,7 +256,7 @@ def fit_motif_comparison(abt, a_cols, b_cols, joint_cols, covar_cols, model_type
       B:  Y ~ covars + b_cols... (e.g. pos11-74)
       AB: Y ~ covars + joint_cols... (e.g. pos11-71-74)
 
-    Return BIC and conditional recommendations, test results and INFO.
+    Return AIC, BIC and conditional test results, recommendations and INFO.
     All models use identical complete-case samples.
     """
     return _fit_comparison(abt, a_cols, b_cols, joint_cols, covar_cols,
@@ -343,16 +343,17 @@ def _fit_comparison(abt, a_cols, b_cols, joint_cols, covar_cols, model_type,
     b = models["B"]
     ab = models["AB"]
 
-    # Calculate BIC
-    def bic(model):
+    # Use the same parameter count for both information criteria.
+    def information_criteria(model):
         if model is None:
-            return np.nan
+            # An unavailable joint fit has no valid information criteria.
+            return np.nan, np.nan
         k = model.df_model + 1
-        return float(-2 * model.llf + k * np.log(n))
+        return float(-2 * model.llf + 2 * k), float(-2 * model.llf + k * np.log(n))
 
-    bic_a = bic(a)
-    bic_b = bic(b)
-    bic_ab = bic(ab)
+    aic_a, bic_a = information_criteria(a)
+    aic_b, bic_b = information_criteria(b)
+    aic_ab, bic_ab = information_criteria(ab)
 
     # Reciprocal conditional association tests
     p_b_given_a = np.nan
@@ -395,6 +396,11 @@ def _fit_comparison(abt, a_cols, b_cols, joint_cols, covar_cols, model_type,
 
     return {
         "N_used": n,
+        "AIC_A": aic_a,
+        "AIC_B": aic_b,
+        "AIC_AB": aic_ab,
+        "Delta_AIC_B_minus_A": aic_b - aic_a,
+        "Delta_AIC_joint_improvement": min(aic_a, aic_b) - aic_ab,
         "BIC_A": bic_a,
         "BIC_B": bic_b,
         "BIC_AB": bic_ab,

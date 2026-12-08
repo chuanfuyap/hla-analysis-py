@@ -1,4 +1,4 @@
-"""Compare two HLA amino acid positions using BIC and conditional tests."""
+"""Compare two HLA amino acid positions using AIC, BIC and conditional tests."""
 
 import numpy as np
 import pandas as pd
@@ -22,7 +22,7 @@ def compare_positions(
     criterion="bic",
     conditional_threshold=0.01,
 ) -> pd.DataFrame:
-    """Compare two amino acid positions using BIC and conditional tests.
+    """Compare two amino acid positions using AIC, BIC and conditional tests.
 
     Parameters
     ----------
@@ -51,14 +51,15 @@ def compare_positions(
     Returns
     -------
     pandas.DataFrame
-        One row with BIC for A, B and A+B, reciprocal conditional P-values
+        One row with AIC and BIC for A, B and A+B, their differences, conditional P-values
         and degrees of freedom, sample count, both recommendations and INFO.
         RECOMMENDATION follows criterion.
 
     Notes
     -----
     All models use the same covariates and complete-case samples.
-    Lower BIC is preferred. Conditional tests use F-tests for linear models
+    Lower AIC and BIC are preferred. Recommendations use BIC or conditional
+    tests according to criterion. Conditional tests use F-tests for linear models
     and likelihood-ratio tests for logistic models.
     If the joint model cannot be fitted, its results are NaN and INFO
     describes the issue. The individual models are still compared by BIC.
@@ -138,7 +139,7 @@ def compare_positions_motif(hladat, config: StandardConfig, positions_a, positio
                             *, famfile=None, covar=None, y=None, reference=None,
                             min_delta_bic=2.0, criterion="bic",
                             conditional_threshold=0.01) -> pd.DataFrame:
-    """Compare alternative amino acid motifs using BIC and conditional tests.
+    """Compare alternative amino acid motifs using AIC, BIC and conditional tests.
 
     Parameters
     ----------
@@ -168,7 +169,8 @@ def compare_positions_motif(hladat, config: StandardConfig, positions_a, positio
     Returns
     -------
     pandas.DataFrame
-        One row with position sets, motif counts, BIC, conditional tests,
+        One row with position sets, motif counts, AIC and BIC with their differences,
+        conditional tests,
         sample count, both recommendations and INFO. RECOMMENDATION follows criterion.
 
     Notes
