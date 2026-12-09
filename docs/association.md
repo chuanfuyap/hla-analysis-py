@@ -3,6 +3,10 @@ icon: lucide/dna
 ---
 # HLA Association analyses
 
+## Analysis quality control
+
+By default, analyses require a minor allele count of at least 10 for HLA and SNPs, and at least 10 copies of each AA residue or motif. Use `maf_filter` eg. `maf_filter=0.005` (0.5%) to apply  frequency filtering instead, or simple_qc=False to disable count filtering.
+
 ## Amino acid position association analysis
 
 The availability of HLA imputation methods and the ability to map HLA alleles to 
@@ -84,7 +88,7 @@ results.to_csv("aa_association.csv", index=False)
 
 No PVAR or R² file accompanies this example. The RAW reader preserves counted
 dosages without PVAR and prints a note that imputation-quality filtering was not
-applied. `simpleQC=True` still applies the shared 0.5% allele-frequency filter
+applied. `simpleQC=True` applies the minimum count filter of 10
 while preserving missing genotypes.
 
 For imputed data, filter on imputation quality upstream or provide a suitable
@@ -347,6 +351,9 @@ expansion_test = hp.stats.expand_motif(
 covariates in both models. Each returns one row with a likelihood-ratio test,
 motif coefficients, sample counts and `INFO` for unusable fits. Neither function
 searches for positions. The reference is kept consistent as positions are added in the supplied order.
+
+Carriers of motifs that fail QC are excluded from analysis. For fractional
+dosages, a carrier has a motif dosage of at least 1.
 
 ## Amino acid linkage disequilibrium (LD)
 

@@ -29,8 +29,7 @@ import pandas as pd
 import numpy as np 
 
 from ..preprocess import subset_samples_beagle_orientation
-from ._aa_haplo import obt_haplo_soft, obt_haplo_hard
-
+from ._aa_haplo import obt_haplo_soft, obt_haplo_hard, build_motif_geno
 
 def _af_from_col(s: pd.Series) -> float:
     """Compute allele frequency estimate p = mean(dosage)/2."""
@@ -120,7 +119,8 @@ class AAAdapter:
         sample_index : pandas.Index
             Sample IDs to include.
         retain_reference : bool, default False
-            Include the QC-passing reference dosage in the output.
+            Include the reference dosage in the output.
+
 
         Returns
         -------
@@ -149,7 +149,6 @@ class AAAdapter:
         aadf["AA_ID"] = aainfo["AA_ID"].to_numpy()
 
         if (len(aainfo) and aainfo["AA_ID"].astype(str).str.startswith("MOTIF_").all()):
-            from ._motif import build_motif_geno
             return build_motif_geno(aadf, aainfo, variant_id, retain_reference)
 
         if hladat.type == "softcall":
@@ -157,8 +156,7 @@ class AAAdapter:
         else:
             haplodf, AAcount, refAA, aalist, _ = obt_haplo_hard(aadf, retain_reference=retain_reference)
 
-        # Mapping retains monomorphic positions; honour the existing helper QC
-        # outcome before attempting a model with a constant dosage column.
+        # Constant genotypes cannot support an association test.
         model_columns = list(haplodf.attrs.get("test_columns", haplodf.columns))
         if AAcount < 2 or not any(haplodf[c].nunique(dropna=True) > 1 for c in model_columns):
             haplodf = haplodf.iloc[:, :0]

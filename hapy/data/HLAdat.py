@@ -8,7 +8,9 @@ Currently support:
 If you have VCF file, please use Beagle's util files for converting to bgl/gprob files.
 """
 from types import SimpleNamespace
+from numbers import Real
 from typing import Dict, Any
+import numpy as np
 import pandas as pd
 
 class HLAdata:
@@ -102,6 +104,23 @@ class HLAdata:
 
         return SimpleNamespace(**datadict)
 
+    def mac_filter(self, *, include_extradata=False):
+        """Keep MAC >= 10 for HLA/SNP, or own counts >= 10 for AA/motifs (haplotypes)."""
+        if self.type not in ("hardcall", "softcall"):
+            raise ValueError(f"Unknown data type {self.type!r}.")
+        for name in ("HLA", "SNP", "AA"):
+            obj = getattr(self, name, None)
+            if obj is None:
+                continue
+            obj.data = _qc_count(obj.data, minor=name != "AA",
+                                 hardcall=self.type == "hardcall", info=obj.info)
+            obj.info = obj.info.loc[obj.data.index]
+            if include_extradata and hasattr(obj, "extradata"):
+                obj.extradata = _qc_count(obj.extradata, minor=True,
+                                         hardcall=self.type == "hardcall")
+                if hasattr(obj, "extrainfo"):
+                    obj.extrainfo = obj.extrainfo.loc[obj.extradata.index]
+
     def maf_filter(self, allele_filter: float = 0.005, *,
                    preserve_missing: bool = False, include_extradata: bool = False) -> None:
         """Remove variants outside the specified minor allele frequency range.
@@ -180,6 +199,9 @@ def _qc_prob(dataframe: pd.DataFrame, allele_filter: float, *, preserve_missing:
     df : pandas.DataFrame
         processed dataset
     """
+    if (isinstance(allele_filter, bool) or not isinstance(allele_filter, Real)
+            or not np.isfinite(allele_filter) or not 0 <= allele_filter < .5):
+        raise ValueError("allele_filter must be a finite fraction in [0, 0.5).")
     df = dataframe.copy()
     if preserve_missing:
         frequency = df.mean(axis=1) / 2.0
@@ -312,3 +334,32 @@ def _checkAT_AA(df):
     """    
     name_check=df.name
     return df.get("alleleA") == "A" and df.get("alleleB") == "T" and str(name_check).startswith("AA_")
+
+def _qc_count(dataframe, *, minor=False, hardcall=False, info=None):
+    """Filter marker rows by observed allele counts, retaining missing values."""
+    if hardcall:
+        def count(row):
+            observed = row.dropna()
+            counts = observed.value_counts()
+            if minor:
+                # A single observed state has no minor allele copies.
+                return counts.min() if len(counts) > 1 else 0
+            states = set(counts.index)
+            if states <= {"A", "T"}:
+                present = "T"
+            elif states <= {"A", "P"}:
+                present = "P"
+            elif info is not None and "alleleA" in info:
+                present = info.loc[row.name, "alleleA"]
+            else:
+                present = str(row.name).rsplit("_", 1)[-1]
+            return counts.get(present, 0)
+        count = dataframe.apply(count, axis=1)
+    else:
+        allele_count = dataframe.sum(axis=1, min_count=1)
+        count = allele_count
+        if minor:
+            observed_samples = dataframe.notna().sum(axis=1)
+            complement_count = 2 * observed_samples - allele_count
+            count = np.minimum(allele_count, complement_count)
+    return dataframe.loc[count >= 10].copy()

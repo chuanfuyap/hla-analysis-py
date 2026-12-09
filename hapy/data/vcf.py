@@ -13,7 +13,7 @@ from .plink import PLINKFileReader, _effect_alleles, _validate_ids, _variant_kin
 __all__ = ["read_vcf"]
 
 
-def read_vcf(fileloc, *, filter_R2=None, R2_minimum=0.5, simpleQC=True,
+def read_vcf(fileloc, *, filter_R2=None, R2_minimum=0.5, simpleQC=False,
              load_types=("HLA", "SNP", "AA"), dosage_allele="presence") -> HLAdata:
     """Read a VCF file into HLAdata.
 
@@ -25,8 +25,8 @@ def read_vcf(fileloc, *, filter_R2=None, R2_minimum=0.5, simpleQC=True,
         Optional imputation R2 scores, as in other hapy readers.
     R2_minimum : float, default 0.5
         R2 threshold.
-    simpleQC : bool, default True
-        Whether to apply MAF filtering.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load. Selection precedes dosage extraction.
     dosage_allele : {"presence", "ref", "alt"}, default "presence"

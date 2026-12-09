@@ -4,19 +4,35 @@ from functools import partial
 import pandas as pd
 
 
-def _choose_motif_builder(hladat, reference, index):
+class _MotifBuilder:
+    """Carry per-analysis QC options through both thread and process workers."""
+    def __init__(self, builder, qc_options):
+        self.builder = builder
+        self.qc_options = qc_options
+
+    @property
+    def func(self):
+        return self.builder.func
+
+    def __call__(self, **kwargs):
+        return self.builder(**kwargs)
+
+
+def _choose_motif_builder(hladat, reference, index, *, simple_qc=True, maf_filter=None):
     """Choose one established builder for the whole search, with per-run caches."""
     from copy import copy
     from ..data.hla_mapping import mapped_aa_motif
     from ..data.hla_dosage import dosage_aa_motif
     from ..data.hla_reference import HLAReference, load_hla_reference
 
+    options = (simple_qc, maf_filter)
     mapping = getattr(hladat, "hla_mapping", None)
     if mapping is not None:
         mapping = copy(mapping)
         mapping.motif_cache = dict(mapping.motif_cache)
-        return partial(mapped_aa_motif, mapping, output="dataframe",
-                       simpleQC=False, verbose=False)
+        builder = partial(mapped_aa_motif, mapping, output="dataframe",
+                          simpleQC=False, verbose=False)
+        return _MotifBuilder(builder, options)
     if reference is None:
         raise ValueError("Motif selection requires a stored allele mapping or HLA dosages and reference.")
     reference = reference if isinstance(reference, HLAReference) else load_hla_reference(reference)
@@ -33,15 +49,20 @@ def _choose_motif_builder(hladat, reference, index):
     if not dosage.columns.is_unique:
         raise ValueError("HLA dosage sample IDs must be unique.")
     dosage = dosage.reindex(columns=index)
-    return partial(dosage_aa_motif, dosage, reference, output="dataframe",
-                   simpleQC=False, verbose=False)
+    builder = partial(dosage_aa_motif, dosage, reference, output="dataframe",
+                      simpleQC=False, verbose=False)
+    return _MotifBuilder(builder, options)
 
 
 def _build_motifs(builder, gene, positions, index):
     """Keep observed groups and their allele assignments, before reference dropping."""
-    frame = builder(gene=gene, positions=positions).reindex(index)
-    observed = frame.sum(axis=0, min_count=1).gt(0)
-    return frame.loc[:, observed].copy()
+    df = builder(gene=gene, positions=positions).reindex(index)
+    observed = df.sum(axis=0, min_count=1).gt(0)
+    df = df.loc[:, observed].copy()
+    simple_qc, maf_filter = getattr(builder, "qc_options", (False, None))
+    if not simple_qc and maf_filter is None:
+        return df.dropna()
+    return filter_motifs(df.dropna(), simple_qc=simple_qc, maf_filter=maf_filter)
 
 
 def _get_motif_parents(old_motifs, new_motifs):
@@ -61,11 +82,11 @@ def _get_motif_parents(old_motifs, new_motifs):
     return parents
 
 
-def _motif_genotype(frame, prefix):
+def _motif_genotype(df, prefix):
     """Drop the reference motif and name predictors using their motif sequences."""
-    columns = [c for c in frame if c != frame.attrs["reference"]]
+    columns = [c for c in df if c != df.attrs["reference"]]
     names = {c: f"{prefix}_{c}" for c in columns}
-    geno = frame[columns].rename(columns=names)
+    geno = df[columns].rename(columns=names)
     return geno, {names[c]: c for c in columns}
 
 
@@ -89,6 +110,31 @@ def _initial_motifs(builder, gene, positions, index):
             reference_motif = motifs[children].sum().idxmax()
         motifs.attrs["reference"] = reference_motif
         old_motifs = motifs
+        index = motifs.index
 
     return old_motifs
 
+
+
+def filter_motifs(df, *, simple_qc=True, maf_filter=None):
+    """Filter motif groups and exclude carriers of any failing group.
+
+    Carriage requires dosage >= 1, including summed fractional contributions
+    from HLA alleles sharing a motif. Thresholds are evaluated once before
+    carrier exclusion; counts are not repeatedly filtered after exclusion.
+    """
+    from ..data.HLAdat import _qc_count, _qc_prob
+
+    if maf_filter is not None:
+        retained = _qc_prob(df.T, maf_filter, preserve_missing=True).index
+    elif simple_qc:
+        retained = _qc_count(df.T).index
+    else:
+        retained = df.columns
+    keep = df.columns.isin(retained)
+    excluded = df.loc[:, ~keep].ge(1).any(axis=1)
+    result = df.loc[~excluded, keep].copy()
+    # Unobserved groups cannot supply a reference after carrier exclusion.
+    result = result.loc[:, result.sum(axis=0, min_count=1).gt(0)].copy()
+    result.attrs["qc_excluded_samples"] = tuple(df.index[excluded])
+    return result

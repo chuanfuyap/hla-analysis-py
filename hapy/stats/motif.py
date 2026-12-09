@@ -46,6 +46,11 @@ def _motif_inputs(hladat, config, positions, add_position, famfile, covar, y):
     # Y is reserved for the phenotype, not an adjustment variable.
     if covariates is not None and "Y" in covariates:
         raise ValueError("Covariates conflict with reserved column Y.")
+    index = phenotype.dropna().index
+    if covariates is not None:
+        index = index.intersection(covariates.dropna().index)
+        covariates = covariates.reindex(index)
+    phenotype = phenotype.reindex(index)
     return positions, annotations[0][0], [p for _, p in annotations], phenotype, covariates
 
 
@@ -55,14 +60,15 @@ def _motif_row(gene, positions, variants, motifs, conditions=(), reduced_count=0
                 MOTIF_POSITIONS="-".join(positions), COND_KIND="AA",
                 COND_VARIANTS=";".join(conditions), N_COND_VARIANTS=len(conditions),
                 N_REDUCED_MOTIFS=reduced_count, N_EXPANDED_MOTIFS=len(motifs.columns),
-                TEST="MOTIF", **{"P-value": np.nan},
+                TEST="MOTIF", N_used=len(motifs.index), **{"P-value": np.nan},
                 Amino_Acids=", ".join(str(c) for c in motifs.columns),
                 AAcount=len(motifs.columns), AA_AF=np.nan, Ref_AA=np.nan,
                 Beta=np.nan, StdErr=np.nan, Statistic=np.nan, DoF=np.nan, INFO=np.nan)
 
 
-def analyse_motif(hladat, config: StandardConfig, positions, *, famfile=None,
-                  covar=None, y=None, reference=None, check_rank=False) -> pd.DataFrame:
+def analyse_motif(hladat, config: StandardConfig, positions, *,
+                  simple_qc=True, maf_filter=None, famfile=None, covar=None, y=None,
+                  reference=None, check_rank=False) -> pd.DataFrame:
     """Test a specified amino acid motif against covariates alone.
 
     Null:
@@ -72,6 +78,11 @@ def analyse_motif(hladat, config: StandardConfig, positions, *, famfile=None,
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Require motif count >= 10 and exclude carriers of failing motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Retained allele mapping, or HLA allele dosages with a reference.
     config : StandardConfig
@@ -106,7 +117,11 @@ def analyse_motif(hladat, config: StandardConfig, positions, *, famfile=None,
     """
     variants, gene, labels, phenotype, covariates = _motif_inputs(
         hladat, config, positions, None, famfile, covar, y)
-    builder = _choose_motif_builder(hladat, reference, phenotype.index)
+    builder = _choose_motif_builder(hladat, reference, phenotype.index, simple_qc=simple_qc, maf_filter=maf_filter)
+    if phenotype.empty:
+        row = _motif_row(gene, labels, variants, pd.DataFrame(index=phenotype.index))
+        row["INFO"] = "no complete-case samples"
+        return _clean_motif_output(pd.DataFrame([row]))
     try:
         motifs = _initial_motifs(builder, gene, labels, phenotype.index)
     except ValueError as exc:
@@ -131,7 +146,7 @@ def analyse_motif(hladat, config: StandardConfig, positions, *, famfile=None,
     return _clean_motif_output(pd.DataFrame([row]))
 
 
-def expand_motif(hladat, config: StandardConfig, positions, add_position, *,
+def expand_motif(hladat, config: StandardConfig, positions, add_position, *, simple_qc=True, maf_filter=None,
                  famfile=None, covar=None, y=None, reference=None,
                  check_rank=False, _prepared=None) -> pd.DataFrame:
     """Test whether an additional position improves an existing motif.
@@ -143,6 +158,11 @@ def expand_motif(hladat, config: StandardConfig, positions, add_position, *,
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Require motif count >= 10 and exclude carriers of failing motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Retained allele mapping, or HLA allele dosages with a reference.
     config : StandardConfig
@@ -181,7 +201,12 @@ def expand_motif(hladat, config: StandardConfig, positions, add_position, *,
             raise ValueError("add_position must be an AA variant ID.")
         variants, gene, labels, y, covar = _motif_inputs(
             hladat, config, positions, add_position, famfile, covar, y)
-        builder = _choose_motif_builder(hladat, reference, y.index)
+        builder = _choose_motif_builder(hladat, reference, y.index, simple_qc=simple_qc, maf_filter=maf_filter)
+        if y.empty:
+            row = _motif_row(gene, labels, variants + [add_position],
+                             pd.DataFrame(index=y.index), conditions=variants)
+            row.update(VARIANT=add_position, AA_POS=labels[-1], INFO="no complete-case samples")
+            return _clean_motif_output(pd.DataFrame([row]))
         try:
             old_motifs = _initial_motifs(builder, gene, labels[:-1], y.index)
         except ValueError as exc:
@@ -203,7 +228,11 @@ def expand_motif(hladat, config: StandardConfig, positions, add_position, *,
         null_cache = _prepared["null_cache"]
         variant_filter = _prepared["variant_filter"]
 
-    new_motifs = _build_motifs(builder, gene, labels, y.index)
+    # Previously excluded carriers must not contribute to the next expansion QC.
+    index = old_motifs.index.intersection(y.index, sort=False)
+    if covar is not None:
+        index = index.intersection(covar.dropna().index, sort=False)
+    new_motifs = _build_motifs(builder, gene, labels, index)
     row = _motif_row(gene, labels, variants + [add_position], new_motifs,
                      conditions=variants, reduced_count=len(old_motifs.columns))
     row.update(VARIANT=add_position, AA_POS=labels[-1])

@@ -249,9 +249,9 @@ dosages = hp.map_hla_alleles(
 reloaded = hp.read_aa_dosage("aa_dosages.tsv")
 ```
 
-It uses the existing `HLAdata` construction and marker annotation. By default,
-simple MAF filtering is applied to mapped output states; original allele calls and
-the full allele-pair mapping are preserved.
+It uses the existing `HLAdata` construction and marker annotation. Original allele
+calls and the full allele-pair mapping are preserved. Optional `simpleQC=True`
+keeps mapped states with at least 10 copies.
 
 Export writes both:
 
@@ -273,8 +273,7 @@ carry common amino acids, so removing those alleles removes their contributions
 to the mapped AA dosages. Filtering input alleles on imputation quality can also
 leave an incomplete panel.
 
-Apply simple QC **after mapping**, to the AA states used for analysis. Both
-`map_hla_alleles()` and `hla_dosage_to_aa()` do this by default:
+To filter mapped AA states to at least 10 copies, enable `simpleQC`:
 
 ```python
 aa = hp.hla_dosage_to_aa(allele_dosages, reference, simpleQC=True)
@@ -407,8 +406,7 @@ To continue the analysis, pass `condition_on=result.attrs["condition_on"]` to a 
 | `save_path` | `str`, `pathlib.Path` or `None` | `None` | Write sample-by-marker TSV and phase sidecar. |
 | `fallback_to_two_field` | `bool` | `True` | For unavailable three/four-field calls, use suffix-preserving two-field consensus and report the inference. |
 | `strict` | `bool` | `False` | Raise instead of warning when calls/positions cannot be resolved. |
-| `simpleQC` | `bool` | `True` | Apply simple MAF filtering to mapped output states. |
-| `allele_filter` | `float` | `0.005` | Minimum output-state frequency; also require frequency below `1 - allele_filter`. |
+| `simpleQC` | `bool` | `False` | Keep mapped states with at least 10 copies. |
 | `verbose` | `bool` | `True` | Print mapping, filtering and timing summaries. |
 
 `load_hla_reference(path)` loads a saved reference. `read_aa_dosage(fileloc,

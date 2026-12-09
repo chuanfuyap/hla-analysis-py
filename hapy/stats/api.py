@@ -28,6 +28,8 @@ def analyse(
     hladat,
     config: StandardConfig,
     *,
+    simple_qc=True,
+    maf_filter=None,
     kind: str,
     famfile: pd.DataFrame=None,
     covar=None,
@@ -44,6 +46,12 @@ def analyse(
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Apply count QC once before fitting: MAC >= 10 for HLA/SNP,
+        or own count >= 10 for AA residues and motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
     famfile : pandas.DataFrame or None, default None
@@ -115,13 +123,14 @@ def analyse(
         residue=residue,
         verbose=verbose,
         use_progress_bar=use_progress_bar,
-        print_every=print_every,
-    )
+        print_every=print_every, simple_qc=simple_qc, maf_filter=maf_filter)
 
 def analyse_many(
     hladat,
     config: StandardConfig,
     *,
+    simple_qc=True,
+    maf_filter=None,
     kind: str,
     phenotypes: pd.DataFrame,
     famfile: pd.DataFrame = None,
@@ -133,10 +142,16 @@ def analyse_many(
     print_every: int = 100,
 ) -> dict[str, pd.DataFrame]:
     """Run standard association analysis separately for multiple phenotype columns.
-    Phenotypes are fitted sequentially within each variant task, reusing shared preparation to save time.
+    Each phenotype uses its own complete-case samples and genotype QC.
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Apply count QC once before fitting: MAC >= 10 for HLA/SNP,
+        or own count >= 10 for AA residues and motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
     config : StandardConfig
@@ -146,8 +161,8 @@ def analyse_many(
     phenotypes : pandas.DataFrame
         Nonempty table indexed by unique sample IIDs. Each uniquely named,
         nonblank string column is one phenotype and becomes a result dict key.
-        Missing values and PLINK {1, 2} recoding are handled per phenotype by
-        analyse(). Select desired columns before passing the table.
+        Missing samples and PLINK {1, 2} recoding are handled separately
+        for each phenotype.
     famfile : pandas.DataFrame or None, default None
         PLINK Fam file imported with read_famfile:
         - IID: sample identifier
@@ -158,8 +173,8 @@ def analyse_many(
         - str path to a CSV with IID as its index (index_col=0).
         Covariates may be numeric and/or categorical strings.
     variant_filter : callable or None, default None
-        Callable(ctx)->bool, evaluated once per tested variant with populated
-        genotype columns. False omits that variant from every phenotype output.
+        Callable(ctx)->bool, applied within each phenotype analysis.
+        False omits that variant from the corresponding output.
         Conditioning variants are not filtered. Context schema: hapy.stats.filters
     condition_on : str, sequence of str or None, default None
         Optional variant input for conditional analysis
@@ -175,7 +190,7 @@ def analyse_many(
     -------
     dict[str, pandas.DataFrame]
         One independent result table per phenotype, in input column order.
-        Each has its own modelling samples, QC counts, frequencies and P-values.
+        Each uses its own samples, QC and P-values.
 
     Notes
     -----
@@ -212,8 +227,7 @@ def analyse_many(
         condition_on=condition_on,
         verbose=verbose,
         use_progress_bar=use_progress_bar,
-        print_every=print_every,
-    )
+        print_every=print_every, simple_qc=simple_qc, maf_filter=maf_filter)
 
 
 def _interaction_adapters(hladat, config, kind, partner_kind, residue,
@@ -256,6 +270,8 @@ def interaction(
     hladat,
     config: InteractionConfig,
     *,
+    simple_qc=True,
+    maf_filter=None,
     kind: str,
     partner_kind: str,
     famfile: pd.DataFrame=None,
@@ -277,6 +293,12 @@ def interaction(
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Apply count QC once before fitting: MAC >= 10 for HLA/SNP,
+        or own count >= 10 for AA residues and motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
     famfile : pandas.DataFrame or None, default None
@@ -387,14 +409,15 @@ def interaction(
         residue=residue,
         verbose=verbose,
         use_progress_bar=use_progress_bar,
-        print_every=print_every,
-    )
+        print_every=print_every, simple_qc=simple_qc, maf_filter=maf_filter)
 
 
 def interaction_many(
     hladat,
     config: InteractionConfig,
     *,
+    simple_qc=True,
+    maf_filter=None,
     kind: str,
     partner_kind: str,
     phenotypes: pd.DataFrame,
@@ -416,6 +439,12 @@ def interaction_many(
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Apply count QC once before fitting: MAC >= 10 for HLA/SNP,
+        or own count >= 10 for AA residues and motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Your HLAdat object containing genotype blocks (AA/HLA/SNP) and corresponding info.
     famfile : pandas.DataFrame or None, default None
@@ -430,8 +459,8 @@ def interaction_many(
     phenotypes : pandas.DataFrame
         Nonempty table indexed by unique sample IIDs. Each uniquely named,
         nonblank string column is one phenotype and becomes a result dict key.
-        Missing values and PLINK {1, 2} recoding are handled per phenotype.
-        Select desired columns before passing the table.
+        Missing samples and PLINK {1, 2} recoding are handled separately
+        for each phenotype.
     config : InteractionConfig
         InteractionConfig with model_type and mode, plus parallel settings.
     kind, partner_kind : str
@@ -473,13 +502,12 @@ def interaction_many(
     -------
     dict[str, pandas.DataFrame]
         One independent result table per phenotype, in input column order.
-        Each has its own complete-case samples, QC counts, frequencies and
-        interaction statistics. No files are written automatically.
+        Each uses its own complete-case samples, QC and interaction statistics.
+        No files are written automatically.
 
     Notes
     -----
-    Genotype blocks, covariates, conditioning predictors and interaction tasks
-    are prepared once. Each task fits all phenotypes within one worker pool.
+    Each phenotype uses the existing single-phenotype interaction analysis.
 
     Examples
     --------
@@ -510,8 +538,7 @@ def interaction_many(
         residue=residue,
         verbose=verbose,
         use_progress_bar=use_progress_bar,
-        print_every=print_every,
-    )
+        print_every=print_every, simple_qc=simple_qc, maf_filter=maf_filter)
 
 
 def survival(
@@ -519,6 +546,8 @@ def survival(
     famfile: pd.DataFrame,
     config: SurvivalConfig,
     *,
+    simple_qc=True,
+    maf_filter=None,
     kind: str,
     event_time: pd.DataFrame,
     covar=None,
@@ -533,6 +562,12 @@ def survival(
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Apply count QC once before fitting: MAC >= 10 for HLA/SNP,
+        or own count >= 10 for AA residues and motifs.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         HLAdat genotype object.
     famfile : pandas.DataFrame
@@ -595,7 +630,7 @@ def survival(
     try:
         from .runners.survival_runner import run_survival
     except ModuleNotFoundError as exc:
-        # Only report a missing optional dependency; preserve other import failures.
+        # Preserve unrelated dependency failures instead of hiding their cause.
         if exc.name != "lifelines":
             raise
         raise ImportError(
@@ -616,5 +651,4 @@ def survival(
         variant_filter=variant_filter,
         verbose=verbose,
         use_progress_bar=use_progress_bar,
-        print_every=print_every,
-    )
+        print_every=print_every, simple_qc=simple_qc, maf_filter=maf_filter)

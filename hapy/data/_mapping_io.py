@@ -1,26 +1,17 @@
 """Shared QC and progress reports for mapped amino-acid dosages."""
 from time import perf_counter
 
-import numpy as np
-
-from .HLAdat import _qc_prob
+from .HLAdat import _qc_count
 
 
 class MappingReport:
     """Time a mapping operation and report its filtered output."""
 
-    def __init__(self, title, *, simpleQC, allele_filter, verbose, output):
+    def __init__(self, title, *, simpleQC, verbose, output):
         self.started = perf_counter()
         if output not in {"hladata", "dataframe"}:
             raise ValueError("output must be 'hladata' or 'dataframe'.")
-        try:
-            threshold = float(allele_filter)
-        except (TypeError, ValueError):
-            raise ValueError("allele_filter must be a finite number in [0, 0.5).") from None
-        if not np.isfinite(threshold) or not 0 <= threshold < 0.5:
-            raise ValueError("allele_filter must be a finite number in [0, 0.5).")
         self.simpleQC = simpleQC
-        self.allele_filter = threshold
         self.verbose = verbose
         self.processing_started = None
         self._print("---------------------", title, "---------------------")
@@ -38,9 +29,9 @@ class MappingReport:
         if not self.simpleQC:
             return frame
         self._print("----------------------------------------------------",
-                    f"PERFORMING SIMPLE MAF FILTER: dropping {100 * self.allele_filter:g}% allele frequency",
+                    "PERFORMING SIMPLE COUNT FILTER: minimum 10 copies",
                     "----------------------------------------------------")
-        result = _qc_prob(frame.T, self.allele_filter, preserve_missing=True).T
+        result = _qc_count(frame.T).T
         result.attrs = dict(frame.attrs)
         return result
 

@@ -1,5 +1,9 @@
 """Compare two HLA amino acid positions using AIC, BIC and conditional tests."""
 
+from copy import copy
+from .preprocess import prepare_analysis
+from ..data.model import _get_dosage
+
 import numpy as np
 import pandas as pd
 
@@ -15,6 +19,8 @@ def compare_positions(
     position_a: str,
     position_b: str,
     *,
+    simple_qc=True,
+    maf_filter=None,
     famfile=None,
     covar=None,
     y=None,
@@ -26,6 +32,11 @@ def compare_positions(
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Require AA residue or motif counts >= 10 before fitting.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         HLA data with AA genotypes loaded.
     config : StandardConfig
@@ -91,6 +102,38 @@ def compare_positions(
     covdf = prepare_covar(covar, phenotype.index)
     covar_cols = list(covdf.columns) if covdf is not None else []
 
+    index = phenotype.dropna().index
+    if covdf is not None:
+        index = index.intersection(covdf.dropna().index)
+    hladat = copy(hladat)
+    obj = copy(hladat.AA)
+    mask = obj.info["AA_ID"].isin([position_a, position_b])
+    obj.data, obj.info = obj.data.loc[mask], obj.info.loc[mask]
+    hladat.AA = obj
+    obj = copy(hladat.AA)
+    geno = obj.data
+    if hladat.type == "hardcall":
+        geno = pd.DataFrame([_get_dosage(geno, obj.info, i, "hardcall")
+                             for i in range(len(geno))], index=geno.index)
+    filtered, phenotype, covdf = prepare_analysis(
+        geno, phenotype, covdf, kind="AA", simple_qc=simple_qc, maf_filter=maf_filter,
+    )
+    if "MOTIF" in obj.info:
+        motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
+        removed = geno.loc[motifs & ~geno.index.isin(filtered.index)]
+        carriers = removed.ge(1).any(axis=0)
+        phenotype = phenotype.drop(index=carriers.index[carriers], errors="ignore")
+    obj.data = obj.data.loc[filtered.index].copy()
+    obj.info = obj.info.loc[filtered.index].copy()
+    hladat.AA = obj
+    index = phenotype.index
+    phenotype = phenotype.reindex(index)
+    if covdf is not None:
+        covdf = covdf.reindex(index)
+
+    if not {position_a, position_b}.issubset(AAAdapter.iter_variants(hladat)):
+        raise ValueError("No eligible residue predictors after QC.")
+
     # Build amino acid genotype matrices
     geno_a, _ = AAAdapter.build_geno(hladat, position_a, phenotype.index)
     geno_b, _ = AAAdapter.build_geno(hladat, position_b, phenotype.index)
@@ -136,13 +179,19 @@ def compare_positions(
 
 
 def compare_positions_motif(hladat, config: StandardConfig, positions_a, positions_b,
-                            *, famfile=None, covar=None, y=None, reference=None,
+                            *, simple_qc=True, maf_filter=None, famfile=None,
+                            covar=None, y=None, reference=None,
                             min_delta_bic=2.0, criterion="bic",
                             conditional_threshold=0.01) -> pd.DataFrame:
     """Compare alternative amino acid motifs using AIC, BIC and conditional tests.
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Require AA residue or motif counts >= 10 before fitting.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
     hladat : HLAdata
         Retained allele mapping, or HLA allele dosages with a reference.
     config : StandardConfig
@@ -225,11 +274,31 @@ def compare_positions_motif(hladat, config: StandardConfig, positions_a, positio
     phenotype = prepare_y(famfile, y=y)
     covdf = prepare_covar(covar, phenotype.index)
     covar_cols = list(covdf) if covdf is not None else []
-    builder = _choose_motif_builder(hladat, reference, phenotype.index)
+    index = phenotype.dropna().index
+    if covdf is not None:
+        index = index.intersection(covdf.dropna().index)
+    phenotype = phenotype.reindex(index)
+    builder = _choose_motif_builder(hladat, reference, phenotype.index, simple_qc=simple_qc, maf_filter=maf_filter)
+    from copy import copy
+
+    # Defer QC until all three alternatives have the same complete samples.
+    raw_builder = copy(builder)
+    raw_builder.qc_options = (False, None)
     groups = [positions_a, positions_b, union]
-    frames = [_build_motifs(builder, gene, [annotations[v][1] for v in group], phenotype.index)
+    frames = [_build_motifs(raw_builder, gene, [annotations[v][1] for v in group], phenotype.index)
               for group in groups]
 
+    from ._motif import filter_motifs
+
+    # Count all alternatives on the same complete samples before excluding carriers.
+    index = phenotype.index
+    for frame in frames:
+        index = index.intersection(frame.dropna().index, sort=False)
+    frames = [filter_motifs(frame.loc[index], simple_qc=simple_qc, maf_filter=maf_filter)
+              for frame in frames]
+    for frame in frames:
+        index = index.intersection(frame.index, sort=False)
+    frames = [frame.loc[index].copy() for frame in frames]
     a, b, joint = frames
     if len(a.columns) < 2 or len(b.columns) < 2:
         raise ValueError("Selected positions have insufficient motif variation.")

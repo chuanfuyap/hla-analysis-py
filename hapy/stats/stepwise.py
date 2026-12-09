@@ -5,6 +5,10 @@ from functools import partial
 from numbers import Integral, Real
 import time
 
+from copy import copy
+from .preprocess import prepare_analysis
+from ..data.model import _get_dosage
+
 import numpy as np
 import pandas as pd
 
@@ -70,6 +74,7 @@ def _conditioning_label(conditions, *, motif=False):
 
 
 def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
+             simple_qc=True, maf_filter=None,
              famfile=None, covar=None, y=None, variant_filter=None, condition_on=None,
              reference=None, max_genes=1, ld_check=False, ld_method="cca", ld_threshold=0.9,
              ld_criterion="bic", ld_conditional_threshold=0.01,
@@ -86,6 +91,11 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
 
     Parameters
     ----------
+    simple_qc : bool, default True
+        Require AA residue and motif counts >= 10 before fitting.
+    maf_filter : float or None, default None
+        Frequency threshold as a fraction (0.005 means 0.5%).
+        Replaces count QC when supplied.
 
     selection : {"position", "motif", "haplotype"}, default "position"
         Selection method. "haplotype" is an alias for "motif".
@@ -167,6 +177,30 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
     # Normalise once, preserving analyse's sample alignment and phenotype recoding.
     phenotype = prepare_y(famfile, y=y)
     covariates = prepare_covar(covar, phenotype.index)
+    index = phenotype.dropna().index
+    if covariates is not None:
+        index = index.intersection(covariates.dropna().index)
+    hladat = copy(hladat)
+    obj = copy(hladat.AA)
+    geno = obj.data
+    if hladat.type == "hardcall":
+        geno = pd.DataFrame([_get_dosage(geno, obj.info, i, "hardcall")
+                             for i in range(len(geno))], index=geno.index)
+    filtered, phenotype, covariates = prepare_analysis(
+        geno, phenotype, covariates, kind="AA", simple_qc=simple_qc, maf_filter=maf_filter,
+    )
+    if "MOTIF" in obj.info:
+        motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
+        removed = geno.loc[motifs & ~geno.index.isin(filtered.index)]
+        carriers = removed.ge(1).any(axis=0)
+        phenotype = phenotype.drop(index=carriers.index[carriers], errors="ignore")
+    obj.data = obj.data.loc[filtered.index].copy()
+    obj.info = obj.info.loc[filtered.index].copy()
+    hladat.AA = obj
+    index = phenotype.index
+    phenotype = phenotype.reindex(index)
+    if covariates is not None:
+        covariates = covariates.reindex(index)
     eligible = {v for v in AAAdapter.iter_variants(hladat) if not str(v).startswith("MOTIF_")}
     skipped_positions = []
     if selection == "motif":
@@ -190,7 +224,8 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
                 or not np.isfinite(ld_threshold) or not 0 <= ld_threshold <= 1):
             raise ValueError("ld_threshold must be finite and between 0 and 1.")
         ld_state = _prepare_ld(hladat, eligible, ld_method, ld_threshold, reference)
-        ld_state.update(criterion=ld_criterion, conditional_threshold=ld_conditional_threshold)
+        ld_state.update(criterion=ld_criterion, conditional_threshold=ld_conditional_threshold,
+                        simple_qc=simple_qc, maf_filter=maf_filter)
     if verbose:
         print(f"STARTING STEPWISE CONDITIONAL ANALYSIS - {selection} based", flush=True)
         if skipped_positions:
@@ -206,9 +241,9 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
     if selection == "position":
         out = _position_based(*arguments, ld_state=ld_state)
     elif max_genes == 1:
-        out = _motif_based(*arguments, reference, ld_state=ld_state)
+        out = _motif_based(*arguments, reference, ld_state=ld_state, simple_qc=simple_qc, maf_filter=maf_filter)
     else:
-        out = _multi_gene_motif(*arguments, reference, max_genes, ld_state=ld_state)
+        out = _multi_gene_motif(*arguments, reference, max_genes, ld_state=ld_state, simple_qc=simple_qc, maf_filter=maf_filter)
     if selection == "motif":
         out.attrs["skipped_positions"] = skipped_positions
     reason = out.attrs["stop_reason"]
@@ -338,10 +373,14 @@ def _valid_motif_result(row):
 def _motif_based(hladat, config, phenotype, covariates, eligible, conditions,
                  significance_threshold, max_steps, check_rank, variant_filter,
                  verbose, use_progress_bar, print_every, started, reference, *,
-                 return_motifs=False, step_offset=0, fixed_conditions=(), builder=None, ld_state=None):
+                 return_motifs=False, step_offset=0, fixed_conditions=(), builder=None, ld_state=None, simple_qc=True, maf_filter=None):
     """Select a position, then test progressively expanded within-gene motifs."""
+    if covariates is not None:
+        # Frozen motifs can exclude carriers before the next gene is searched.
+        phenotype = phenotype.reindex(phenotype.index.intersection(covariates.dropna().index))
+        covariates = covariates.reindex(phenotype.index)
     if builder is None:
-        builder = _choose_motif_builder(hladat, reference, phenotype.index)
+        builder = _choose_motif_builder(hladat, reference, phenotype.index, simple_qc=simple_qc, maf_filter=maf_filter)
     initial = list(conditions)
     annotations = {}
     for variant, group in hladat.AA.info.groupby("AA_ID", sort=False):
@@ -472,9 +511,9 @@ def _motif_based(hladat, config, phenotype, covariates, eligible, conditions,
 
 def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, conditions,
                       significance_threshold, max_steps, check_rank, variant_filter,
-                      verbose, use_progress_bar, print_every, started, reference, max_genes, *, ld_state=None):
+                      verbose, use_progress_bar, print_every, started, reference, max_genes, *, ld_state=None, simple_qc=True, maf_filter=None):
     """Finish each gene's motif search before scanning the remaining genes."""
-    builder = _choose_motif_builder(hladat, reference, phenotype.index)
+    builder = _choose_motif_builder(hladat, reference, phenotype.index, simple_qc=simple_qc, maf_filter=maf_filter)
     annotations = {variant: group.iloc[0] for variant, group in hladat.AA.info.groupby("AA_ID")
                    if variant in eligible}
     initial = list(conditions)
@@ -526,7 +565,7 @@ def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, condition
         table, motifs = _motif_based(hladat, config, phenotype, adjustment, eligible,
             list(initial_positions), significance_threshold, 0, check_rank, variant_filter,
             False, use_progress_bar, print_every, started, reference,
-            return_motifs=True, builder=builder, ld_state=ld_state)
+            return_motifs=True, builder=builder, ld_state=ld_state, simple_qc=simple_qc, maf_filter=maf_filter)
         gene_positions[gene] = table.attrs["selected_positions"]
         gene_stops[gene] = "initial_fixed"
         selected.extend(initial_positions)
@@ -566,7 +605,7 @@ def _multi_gene_motif(hladat, config, phenotype, covariates, eligible, condition
         table, motifs = _motif_based(hladat, config, phenotype, adjustment, eligible,
             initial_positions, significance_threshold, selections_left, check_rank, variant_filter,
             verbose, use_progress_bar, print_every, started, reference,
-            return_motifs=True, step_offset=scans, fixed_conditions=fixed, builder=builder, ld_state=ld_state)
+            return_motifs=True, step_offset=scans, fixed_conditions=fixed, builder=builder, ld_state=ld_state, simple_qc=simple_qc, maf_filter=maf_filter)
         if new_gene:
             # The initial position scan is also the first model of this gene.
             rows[-1].update(MOTIF_POSITIONS="-".join(str(annotations[v]["AA_POS"]) for v in initial_positions),

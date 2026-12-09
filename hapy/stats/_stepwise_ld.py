@@ -79,7 +79,8 @@ def _position_model(hladat, config, selected, conditions, y, covar):
 
 
 def _final_model(hladat, config, selected, conditions, y, covar, mode,
-                 reference, builder, old_motifs, annotations, check_rank, variant_filter):
+                 reference, builder, old_motifs, annotations, check_rank, variant_filter,
+                 simple_qc=True, maf_filter=None):
     """Refit the proposed selection; do not report the original winner's statistics."""
     if mode == "position":
         return _position_model(hladat, config, selected, conditions, y, covar), None
@@ -89,8 +90,10 @@ def _final_model(hladat, config, selected, conditions, y, covar, mode,
         return _position_model(hladat, config, selected, conditions, y, covar), None
     if mode == "initial":
         result = analyse_motif(hladat, config, all_variants, y=y, covar=covar,
-                               reference=reference, check_rank=check_rank).iloc[0].to_dict()
-        builder = builder or _choose_motif_builder(hladat, reference, y.index)
+                               reference=reference, check_rank=check_rank,
+                               simple_qc=simple_qc, maf_filter=maf_filter).iloc[0].to_dict()
+        builder = builder or _choose_motif_builder(hladat, reference, y.index,
+                                                    simple_qc=simple_qc, maf_filter=maf_filter)
         motifs = _initial_motifs(builder, gene, [annotations[v][1] for v in all_variants], y.index)
         return result, motifs
     # Use the same reference choices that continuation will reconstruct.
@@ -145,12 +148,13 @@ def _ld_scan_compare(hladat, config, winner, *, state, eligible, conditions,
                 adjustment, _ = _prepare_conditions(AAAdapter, hladat, y.index,
                     covar.copy() if covar is not None else None, shared)
                 comparison = compare_positions(hladat, config, current_winner, partner,
-                                                y=y, covar=adjustment, criterion=criterion,
+                                                y=y, covar=adjustment, criterion=criterion, simple_qc=True,
                                                 conditional_threshold=conditional_threshold)
             else:
                 comparison = compare_positions_motif(hladat, config,
                     shared + [current_winner], shared + [partner], y=y, covar=covar,
                     reference=state["reference"], criterion=criterion,
+                    simple_qc=state.get("simple_qc", True), maf_filter=state.get("maf_filter"),
                     conditional_threshold=conditional_threshold)
             history.update(comparison.iloc[0].to_dict())
             recommendation = comparison.iloc[0]["RECOMMENDATION"]
@@ -162,7 +166,8 @@ def _ld_scan_compare(hladat, config, winner, *, state, eligible, conditions,
             if proposed != selected:
                 result, motifs = _final_model(hladat, config, proposed, conditions,
                     y, covar, mode, state["reference"], builder, old_motifs,
-                    annotations, check_rank, variant_filter)
+                    annotations, check_rank, variant_filter,
+                    simple_qc=state.get("simple_qc", True), maf_filter=state.get("maf_filter"))
                 info = result.get("INFO")
                 valid = (np.isfinite(result.get("P-value", np.nan)) and
                          result["P-value"] < significance_threshold and

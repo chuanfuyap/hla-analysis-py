@@ -168,12 +168,12 @@ class GenomicsFileReader(abc.ABC):
         File path for imputation quality filtering.
     R2_minimum : float, default 0.5
         R2 threshold for variant imputation quality.
-    simpleQC : bool, default True
-        Whether to perform simple minor allele frequency filtering.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load for downstream processing.
     """
-    def __init__(self, filter_R2: Optional[Union[str, pd.DataFrame]] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
+    def __init__(self, filter_R2: Optional[Union[str, pd.DataFrame]] = None, R2_minimum: float = 0.5, simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         self.filter_R2 = filter_R2
         self.R2_minimum = R2_minimum
         self.simpleQC = simpleQC
@@ -204,11 +204,11 @@ class GenomicsFileReader(abc.ABC):
 
     def _apply_simple_qc(self, hladat: HLAdata):
         """Apply the reader's QC policy through HLAdata's shared filter."""
-        hladat.maf_filter()
+        hladat.mac_filter()
 
     def postprocess(self, hladat: HLAdata):
         """
-        Apply post-processing steps (e.g. MAF filter, print summary).
+        Apply optional count filtering and print the loading summary.
 
         Parameters
         ----------
@@ -222,7 +222,7 @@ class GenomicsFileReader(abc.ABC):
         """
         if self.simpleQC:
             print("----------------------------------------------------", flush=True)
-            print("PERFORMING SIMPLE MAF FILTER: droppping 0.5% allele frequency", flush=True)
+            print("PERFORMING SIMPLE COUNT FILTER: minimum 10 copies", flush=True)
             print("----------------------------------------------------", flush=True)
             self._apply_simple_qc(hladat)
 
@@ -338,8 +338,8 @@ class BGLFileReader(GenomicsFileReader):
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
-    simpleQC : bool, default True
-        Whether to apply MAF filter.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
@@ -349,7 +349,7 @@ class BGLFileReader(GenomicsFileReader):
 
     HLAdat object containing processed genotype data.
     """
-    def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
+    def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
         self.fileloc = fileloc
 
@@ -374,8 +374,8 @@ class GProbsFileReader(GenomicsFileReader):
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
-    simpleQC : bool, default True
-        Whether to apply MAF filter.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
@@ -385,7 +385,7 @@ class GProbsFileReader(GenomicsFileReader):
 
     HLAdat object containing processed genotype probability data.
     """
-    def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
+    def __init__(self, fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
         self.fileloc = fileloc
 
@@ -413,8 +413,8 @@ class DosageFileReader(GenomicsFileReader):
         File path for R2 filtering.
     R2_minimum : float, default 0.5
         R2 threshold.
-    simpleQC : bool, default True
-        Whether to apply MAF filter.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
@@ -424,7 +424,7 @@ class DosageFileReader(GenomicsFileReader):
 
     HLAdat object containing processed dosage data.
     """
-    def __init__(self, dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
+    def __init__(self, dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5, simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
         self.dosagefileloc = dosagefileloc
         self.phasedfileloc = phasedfileloc
@@ -458,7 +458,7 @@ def read_famfile(fileloc: str) -> pd.DataFrame:
     return FamFileReader(fileloc).read()
 
 def read_bgl(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5,
-             simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
+             simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
     """
     Processes phased Beagle file and stores it as HLAdat object.
 
@@ -470,8 +470,8 @@ def read_bgl(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.
-    simpleQC : bool, default True
-        If True, performs simple MAF filter (drops variants with allele frequency below 0.5%).
+    simpleQC : bool, default False
+        If True, applies the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load ('HLA', 'SNP', 'AA').
 
@@ -483,7 +483,7 @@ def read_bgl(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 
     return BGLFileReader(fileloc, filter_R2, R2_minimum, simpleQC, load_types).read()
 
 def read_gprobs(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float = 0.5,
-                simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
+                simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
     """
     Processes Beagle probability file, transforms it into dosage file and stores as HLAdat object.
 
@@ -495,8 +495,8 @@ def read_gprobs(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.
-    simpleQC : bool, default True
-        If True, performs simple MAF filter (drops variants with allele frequency below 0.5%).
+    simpleQC : bool, default False
+        If True, applies the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 
@@ -508,7 +508,7 @@ def read_gprobs(fileloc: str, filter_R2: Optional[str] = None, R2_minimum: float
     return GProbsFileReader(fileloc, filter_R2, R2_minimum, simpleQC, load_types).read()
 
 def read_dosage(dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str] = None,
-                R2_minimum: float = 0.5, simpleQC: bool = True, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
+                R2_minimum: float = 0.5, simpleQC: bool = False, load_types: Tuple[str, ...] = ('HLA', 'SNP', 'AA')) -> HLAdata:
     """
     Processes dosage file and stores it as HLAdat object.
 
@@ -522,8 +522,8 @@ def read_dosage(dosagefileloc: str, phasedfileloc: str, filter_R2: Optional[str]
         File location of the bgl.r2 file for filtering variants with low R2 values.
     R2_minimum : float, default 0.5
         Minimum R2 value for variant filtering.
-    simpleQC : bool, default True
-        If True, performs simple MAF filter (drops variants with allele frequency below 0.5%).
+    simpleQC : bool, default False
+        If True, applies the minimum count filter of 10.
     load_types : Tuple[str, ...], default ('HLA', 'SNP', 'AA')
         Types of data to load.
 

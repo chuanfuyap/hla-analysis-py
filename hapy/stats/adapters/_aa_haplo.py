@@ -10,7 +10,7 @@ Design notes
   rows = variants (AA alleles), columns = samples.
 - The calling adapters handle subsetting columns to match sample IDs.
 
-This file intentionally preserves legacy logic (including frequency thresholds and
+This file intentionally preserves legacy logic (including
 string encodings like 'T'/'P') to keep results comparable with historical runs.
 """
 
@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 
-def makehaplodf(aa_df: pd.DataFrame, basicQC: bool = True) -> tuple[pd.DataFrame, list[str]]:
+def makehaplodf(aa_df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """
     Generate a haplotype-count matrix for hardcall AA data at one AA position.
 
@@ -30,8 +30,6 @@ def makehaplodf(aa_df: pd.DataFrame, basicQC: bool = True) -> tuple[pd.DataFrame
     aa_df : pandas.DataFrame
         DataFrame containing variants (rows) for a single AA position/gene and samples (columns).
         Must include an 'AA_ID' column.
-    basicQC : bool
-        If True, drop haplotypes with frequency <= 0.005 or >= 0.995.
 
     Returns
     -------
@@ -51,22 +49,13 @@ def makehaplodf(aa_df: pd.DataFrame, basicQC: bool = True) -> tuple[pd.DataFrame
     df["index"] = df["index"].apply(lambda x: x.split(".")[0])
     df = df.groupby(["index", "haplo"]).size().unstack(fill_value=0)
 
-    if basicQC:
-        highfreq = df.sum(0) / 2 / df.shape[0] > 0.005
-        highfreq = highfreq[highfreq]
-        df = df[highfreq.index]
-
-        highfreq2 = df.sum(0) / 2 / df.shape[0] < 0.995
-        highfreq2 = highfreq2[highfreq2]
-        df = df[highfreq2.index]
-
     haplo = df.columns
     aminoacids = get_aminoacids(aminoacids, haplo)
 
     return df.sort_index(), aminoacids
 
 
-def makehaploprob(aa_df: pd.DataFrame, basicQC: bool = True) -> pd.DataFrame:
+def makehaploprob(aa_df: pd.DataFrame) -> pd.DataFrame:
     """
     Generate a haplotype dosage matrix for softcall AA data.
 
@@ -74,8 +63,6 @@ def makehaploprob(aa_df: pd.DataFrame, basicQC: bool = True) -> pd.DataFrame:
     ----------
     aa_df : pandas.DataFrame
         DataFrame with AA variants (rows) and samples (columns), includes 'AA_ID' column.
-    basicQC : bool
-        If True, drop alleles with frequency <= 0.005 or >= 0.995.
 
     Returns
     -------
@@ -95,15 +82,6 @@ def makehaploprob(aa_df: pd.DataFrame, basicQC: bool = True) -> pd.DataFrame:
     df = df.set_index("AA").drop("aa_length", axis=1)
     df = df.astype("float")
     df = df.T.sort_index()
-
-    if basicQC:
-        highfreq = df.sum(0) / (df.shape[0] * 2) > 0.005
-        highfreq = highfreq[highfreq]
-        df = df[highfreq.index]
-
-        highfreq2 = df.sum(0) / (df.shape[0] * 2) < 0.995
-        highfreq2 = highfreq2[highfreq2]
-        df = df[highfreq2.index]
 
     return df.sort_index()
 
@@ -204,11 +182,11 @@ def getRefAA(haplo: str, aalist: list[str] | pd.Index) -> str:
 
 def obt_haplo_hard(aadf: pd.DataFrame, retain_reference: bool = False) -> tuple[pd.DataFrame, int, str, list[str], int]:
     """
-    Build QC-filtered hardcall dosages with the legacy reference selection.
+    Build hardcall dosages with the legacy reference selection.
 
-    retain_reference=True appends the original QC-passing reference dosage;
+    retain_reference=True appends the original reference dosage;
     the default design columns remain recorded in attrs["test_columns"].
-    No QC-filtered haplotypes are restored and dosages are not renormalised.
+    Dosages are not renormalised.
 
     Returns
     -------
@@ -293,10 +271,10 @@ def obt_haplo_soft(aadf: pd.DataFrame, infodf: pd.DataFrame, retain_reference: b
     infodf : pandas.DataFrame
         Matching info subset for the AA_ID.
     retain_reference : bool, default False
-        Keep the original QC-passing reference dosage, without changing reference
+        Keep the original reference dosage, without changing reference
         selection or QC thresholds. For a single binary marker with known allele
         labels, its opposite dosage is the complement of that original marker.
-        No complement is inferred from a QC-filtered multiresidue matrix.
+        No complement is inferred from a multiresidue matrix.
 
     Returns
     -------
@@ -330,24 +308,17 @@ def obt_haplo_soft(aadf: pd.DataFrame, infodf: pd.DataFrame, retain_reference: b
         haplodf = aadf.drop("AA_ID", axis=1).T
         haplodf.columns = ["solo_amino_acid"]
 
-        freq = (haplodf.sum(0) / (haplodf.shape[0] * 2)).values[0]
-        if (freq > 0.005) and (freq < 0.995):
-            AAcount = 2
-            suffix = aadf.index[0].split("_")[-1]
-            if len(suffix) == 1:
-                refAA = "missing"
-                aalist = [suffix, "missing"]
-            else:
-                refAA = infodf["alleleB"].values[0]
-                aalist = list(infodf[["alleleA", "alleleB"]].values[0])
-            if refAA != "missing":
-                reference = pd.DataFrame({str(refAA): 2.0 - haplodf.iloc[:, 0]}, index=haplodf.index)
-            haplocount = haplodf.shape[1]
+        AAcount = 2
+        suffix = aadf.index[0].split("_")[-1]
+        if len(suffix) == 1:
+            refAA = "missing"
+            aalist = [suffix, "missing"]
         else:
-            AAcount = 0
             refAA = infodf["alleleB"].values[0]
             aalist = list(infodf[["alleleA", "alleleB"]].values[0])
-            haplocount = haplodf.shape[1]
+        if refAA != "missing":
+            reference = pd.DataFrame({str(refAA): 2.0 - haplodf.iloc[:, 0]}, index=haplodf.index)
+        haplocount = haplodf.shape[1]
 
     test_columns = tuple(haplodf.columns)
     reference_column = None
@@ -360,3 +331,66 @@ def obt_haplo_soft(aadf: pd.DataFrame, infodf: pd.DataFrame, retain_reference: b
         haplodf.attrs["test_columns"] = test_columns
         haplodf.attrs["reference_column"] = reference_column
     return haplodf, AAcount, refAA, aalist, haplocount
+
+def build_motif_geno(aadf, info, variant_id, retain_reference=False):
+    """Prepare motif genotypes and metadata for analysis.
+
+    Parameters
+    ----------
+    aadf : pandas.DataFrame
+        Motif rows and sample columns, with an AA_ID column.
+    info : pandas.DataFrame
+        Matching motif annotations, including MOTIF, GENE and AA_POS.
+    variant_id : str
+        Motif group to analyse.
+    retain_reference : bool, default False
+        Include the reference dosage alongside the model columns.
+
+    Returns
+    -------
+    tuple[pandas.DataFrame, dict]
+        Sample-by-genotype matrix and analysis metadata.
+
+    Notes
+    -----
+    Insertion groups use absence as reference; other
+    groups use the most frequent retained motif.
+    """
+    frame = aadf.drop(columns=["AA_ID"]).T.astype(float).sort_index()
+    labels = dict(zip(frame.columns, info["MOTIF"].astype(str)))
+    renamed = {marker: f"motif_{i}" for i, marker in enumerate(frame.columns)}
+    frame = frame.rename(columns=renamed)
+    labels = {renamed[marker]: label for marker, label in labels.items()}
+    frequency = frame.mean(axis=0) / 2.0
+    passing = frequency.index
+    frame = frame.loc[:, passing]
+    frequency = frequency.loc[passing]
+    count = len(passing)
+    reference = frequency.idxmax() if count else None
+    reference_label = labels[reference] if reference is not None else None
+    tests = [column for column in frame if column != reference]
+    if count < 2 or not any(frame[column].nunique(dropna=True) > 1 for column in tests):
+        columns, tests, reference_column = [], [], None
+    else:
+        columns = tests + ([reference] if retain_reference else [])
+        reference_column = reference if retain_reference else None
+    # Insertion states use implicit absence as reference, not another insertion.
+    if str(variant_id).endswith("ins"):
+        count = len(passing) + 1 if len(passing) else 0
+        reference_label = "absence" if len(passing) else None
+        tests = [column for column in frame if frame[column].nunique(dropna=True) > 1]
+        columns, reference_column = tests, None
+    geno = frame.loc[:, columns].copy()
+    geno.columns = [f"G_{column}" for column in geno]
+    geno.attrs["test_columns"] = tuple(f"G_{column}" for column in tests)
+    geno.attrs["reference_column"] = f"G_{reference_column}" if reference_column else None
+    geno.attrs["residue_labels"] = {f"G_{column}": labels[column] for column in columns}
+    meta = {
+        "VARIANT": variant_id, "GENE": info["GENE"].iloc[0],
+        "AA_POS": info["AA_POS"].iloc[0],
+        "Amino_Acids": ", ".join(labels[column] for column in passing),
+        "Ref_AA": reference_label, "AAcount": count,
+        "AA_AF": ";".join(f"{labels[column]}={frequency[column]:.6g}" for column in passing),
+        "INFO": np.nan if tests else "insufficient variation",
+    }
+    return geno, meta

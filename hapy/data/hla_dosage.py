@@ -169,7 +169,7 @@ def _representative_motif(label):
 
 def hla_dosage_to_aa(dosages, reference, gene=None, *, allele_axis="index",
                      sum_tolerance=0.02, unknown_tolerance=1e-8, output="hladata",
-                     simpleQC=True, allele_filter=0.005, verbose=True,
+                     simpleQC=False, verbose=True,
                      fallback_to_two_field=True):
     """Convert HLA allele dosages into fractional amino-acid dosages.
 
@@ -191,10 +191,8 @@ def hla_dosage_to_aa(dosages, reference, gene=None, *, allele_axis="index",
         Use a two-field consensus when a higher-resolution allele is absent.
     output : {'hladata', 'dataframe'}, default 'hladata'
         Output format.
-    simpleQC : bool, default True
-        Apply the simple MAF filter to mapped output states.
-    allele_filter : float, default 0.005
-        Minimum allele frequency; states must also be below 1 - allele_filter.
+    simpleQC : bool, default False
+        Apply the minimum 10 count filter to mapped output states.
     verbose : bool, default True
         Print mapping, QC and timing summaries.
 
@@ -218,7 +216,7 @@ def hla_dosage_to_aa(dosages, reference, gene=None, *, allele_axis="index",
     preserved; missing input or unavailable sequence may produce NaN.
     """
     report = MappingReport("MAPPING FRACTIONAL HLA DOSAGES TO AMINO ACIDS", simpleQC=simpleQC,
-                           allele_filter=allele_filter, verbose=verbose, output=output)
+                           verbose=verbose, output=output)
     _check_output(output)
     _check_unknown_tolerance(unknown_tolerance)
     if not isinstance(reference, HLAReference):
@@ -291,8 +289,8 @@ def _gene_dosage_to_aa(dosages, reference, gene, *, allele_axis="index",
 
 def dosage_aa_motif(dosages, reference, gene, positions, *,
                          allele_axis="index", sum_tolerance=0.02,
-                         unknown_tolerance=1e-8, output="hladata", simpleQC=True,
-                         allele_filter=0.005, verbose=True):
+                         unknown_tolerance=1e-8, output="hladata", simpleQC=False,
+                         verbose=True):
     """Convert HLA allele dosages into fractional within-gene motif dosages, i.e. input from HLA alleles load from genotype files
 
     Parameters
@@ -313,10 +311,8 @@ def dosage_aa_motif(dosages, reference, gene, positions, *,
         Tolerance for reporting unmapped motif dosage.
     output : {'hladata', 'dataframe'}, default 'hladata'
         Output format.
-    simpleQC : bool, default True
-        Apply the simple MAF filter to mapped output states.
-    allele_filter : float, default 0.005
-        Minimum allele frequency; states must also be below 1 - allele_filter.
+    simpleQC : bool, default False
+        Apply the minimum 10 count filter to mapped output states.
     verbose : bool, default True
         Print mapping, QC and timing summaries.
 
@@ -341,7 +337,7 @@ def dosage_aa_motif(dosages, reference, gene, positions, *,
     unmapped dosage is reported separately. Ambiguity uses checkAAblock.
     """
     report = MappingReport("MAPPING FRACTIONAL HLA DOSAGES TO MOTIFS", simpleQC=simpleQC,
-                           allele_filter=allele_filter, verbose=verbose, output=output)
+                           verbose=verbose, output=output)
     _check_output(output)
     _check_unknown_tolerance(unknown_tolerance)
     gene = _normalise_gene(gene)

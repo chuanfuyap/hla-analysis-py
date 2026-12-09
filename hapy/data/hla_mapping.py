@@ -237,7 +237,7 @@ def _allele_columns(calls, reference, allele_columns):
 
 def map_hla_alleles(calls, reference, *, allele_columns=None, output="hladata",
                     save_path=None, strict=False, fallback_to_two_field=True,
-                    simpleQC=True, allele_filter=0.005, verbose=True):
+                    simpleQC=False, verbose=True):
     """Map paired HLA allele calls to amino-acid dosages.
 
     Parameters
@@ -256,10 +256,8 @@ def map_hla_alleles(calls, reference, *, allele_columns=None, output="hladata",
         Raise an error if a call or sample-position remains unresolved.
     fallback_to_two_field : bool, default True
         Try a two-field match when a higher-resolution allele is unavailable.
-    simpleQC : bool, default True
-        Apply the simple MAF filter to mapped output states.
-    allele_filter : float, default 0.005
-        Minimum allele frequency; states must also be below 1 - allele_filter.
+    simpleQC : bool, default False
+        Apply the minimum count filter to mapped output states.
     verbose : bool, default True
         Print mapping, QC and timing summaries.
 
@@ -273,7 +271,7 @@ def map_hla_alleles(calls, reference, *, allele_columns=None, output="hladata",
     TypeError
         If calls is not a DataFrame.
     ValueError
-        For invalid IDs, allele columns/names, output format or MAF threshold.
+        For invalid IDs, allele columns/names or output format.
         Unresolved mappings also raise when strict=True.
     OSError
         If a reference file cannot be read or output cannot be written.
@@ -284,7 +282,7 @@ def map_hla_alleles(calls, reference, *, allele_columns=None, output="hladata",
     not inferred.
     """
     report = MappingReport("MAPPING HLA ALLELES TO AMINO ACIDS", simpleQC=simpleQC,
-                           allele_filter=allele_filter, verbose=verbose, output=output)
+                           verbose=verbose, output=output)
     if not isinstance(calls, pd.DataFrame): raise TypeError("calls must be a pandas DataFrame indexed by IID.")
     if not calls.columns.is_unique: raise ValueError("Allele-call columns must be unique.")
     if output not in {"hladata", "dataframe"}: raise ValueError("output must be 'hladata' or 'dataframe'.")
@@ -453,8 +451,8 @@ def read_aa_dosage(fileloc, *, phase_path=None):
     return result
 
 
-def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=True,
-                     allele_filter=0.005, verbose=True):
+def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=False,
+                     verbose=True):
     """Calculate within-gene motif dosages from mapped allele pairs, i.e. input from HLA mapped from calls file. 
 
     Parameters
@@ -467,10 +465,8 @@ def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=True,
         Amino-acid positions in the required motif order.
     output : {'hladata', 'dataframe'}, default 'hladata'
         Return HLAdata for analysis, or a sample-by-motif dosage DataFrame.
-    simpleQC : bool, default True
-        Apply the simple MAF filter to mapped output states.
-    allele_filter : float, default 0.005
-        Minimum allele frequency; states must also be below 1 - allele_filter.
+    simpleQC : bool, default False
+        Apply the minimum count filter to mapped output states.
     verbose : bool, default True
         Print mapping, QC and timing summaries.
 
@@ -483,8 +479,7 @@ def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=True,
     Raises
     ------
     ValueError
-        For missing allele mapping, invalid gene/positions, output format
-        or MAF threshold.
+        For missing allele mapping, invalid gene/positions or output format.
 
     Notes
     -----
@@ -492,16 +487,16 @@ def mapped_aa_motif(data, gene, positions, *, output="hladata", simpleQC=True,
     when another allele cannot be mapped.
     """
     report = MappingReport("MAPPING HLA ALLELE PAIRS TO MOTIFS", simpleQC=simpleQC,
-                           allele_filter=allele_filter, verbose=verbose, output=output)
+                           verbose=verbose, output=output)
     mapping = data if isinstance(data, HLAAlleleMapping) else (data.attrs.get("hla_mapping") if isinstance(data, pd.DataFrame) else getattr(data, "hla_mapping", None))
     if mapping is None: raise ValueError("Original allele-pair mapping is required; residue dosages alone do not establish phase.")
-    frame = mapping.motif_dosages(gene, positions)
-    locus = frame.attrs["gene"]
-    frame = report.process(frame, len(mapping.alleles[locus]) - 1)
+    df = mapping.motif_dosages(gene, positions)
+    locus = df.attrs["gene"]
+    df = report.process(df, len(mapping.alleles[locus]) - 1)
     if output == "dataframe":
-        converted = frame
+        converted = df
     else:
         from .hla_dosage import _to_hladata
-        converted = _to_hladata(frame, motifs=True, mapping=mapping)
-    report.finish(frame, motifs=True)
+        converted = _to_hladata(df, motifs=True, mapping=mapping)
+    report.finish(df, motifs=True)
     return converted

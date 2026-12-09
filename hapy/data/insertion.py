@@ -44,7 +44,7 @@ def _reference_sources(reference, gene, names):
 
 
 def insertion_motifs(mapping, gene, reference=None, *, allele_axis="index",
-                     output="hladata", simpleQC=True, allele_filter=0.005, verbose=True):
+                     output="hladata", simpleQC=False, verbose=True):
     """Calculate insertion motif dosages from HLA alleles.
 
     Parameters
@@ -59,10 +59,8 @@ def insertion_motifs(mapping, gene, reference=None, *, allele_axis="index",
         Allele axis of a fractional dosage DataFrame.
     output : {'hladata', 'dataframe'}, default 'hladata'
         HLAdata or a sample-by-insertion-marker table.
-    simpleQC : bool, default True
-        Apply the simple MAF filter after mapping.
-    allele_filter : float, default 0.005
-        Minimum frequency; states must also be below 1 - allele_filter.
+    simpleQC : bool, default False
+        Apply the minimum count filter after mapping.
     verbose : bool, default True
         Print mapping, QC and timing summaries.
 
@@ -86,7 +84,7 @@ def insertion_motifs(mapping, gene, reference=None, *, allele_axis="index",
     confirmed partial dosages are preserved without normalisation.
     """
     report = MappingReport("MAPPING HLA INSERTION MOTIFS", simpleQC=simpleQC,
-                           allele_filter=allele_filter, verbose=verbose, output=output)
+                           verbose=verbose, output=output)
     gene = _normalise_gene(gene)
     phase = (mapping if isinstance(mapping, HLAAlleleMapping) else
              mapping.attrs.get("hla_mapping") if isinstance(mapping, pd.DataFrame) else

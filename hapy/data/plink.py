@@ -179,7 +179,7 @@ def read_plink(
     pvar_R2_column=None,
     filter_R2=None,
     R2_minimum: float = 0.5,
-    simpleQC: bool = True,
+    simpleQC: bool = False,
     load_types: tuple = ("HLA", "SNP", "AA"),
     dosage_allele: Literal["presence", "ref", "alt", "counted"] = "presence",
 ) -> HLAdata:
@@ -217,10 +217,10 @@ def read_plink(
         Optional imputation R2 scores, as in other hapy readers.
     R2_minimum : float, default 0.5
         R2 threshold.
-    simpleQC : bool, default True
-        Whether to apply MAF filtering.
+    simpleQC : bool, default False
+        Whether to apply the minimum count filter of 10.
     load_types : tuple[str, ...], default ('HLA', 'SNP', 'AA')
-        As in other `hapy` readers. MAF filtering uses observed dosages and keeps
+        As in other `hapy` readers. Count filtering uses observed dosages and keeps
         missing genotypes missing. load_types selects marker types before allele
         validation and dosage decoding. Only selected biallelic, diploid-scaled
         data are supported.
@@ -419,7 +419,7 @@ class PLINKFileReader(GenomicsFileReader):
 
     def __init__(self, fileloc, *, format="raw", pvarfileloc=None,
                  pvar_rowskip=None, pvar_R2_column=None, filter_R2=None,
-                 R2_minimum=0.5, simpleQC=True, load_types=("HLA", "SNP", "AA"),
+                 R2_minimum=0.5, simpleQC=False, load_types=("HLA", "SNP", "AA"),
                  dosage_allele="presence"):
         super().__init__(filter_R2, R2_minimum, simpleQC, load_types)
         self.fileloc = fileloc
@@ -556,7 +556,7 @@ class PLINKFileReader(GenomicsFileReader):
         return hladat
 
     def _apply_simple_qc(self, hladat):
-        hladat.maf_filter(preserve_missing=True, include_extradata=True)
+        hladat.mac_filter(include_extradata=True)
 
 
 def _read_psam(path):
