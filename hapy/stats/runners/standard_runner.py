@@ -364,6 +364,7 @@ def _prepare_standard(
     verbose: bool = True,
     simple_qc=True,
     maf_filter=None,
+    qc_verbose=None,
 ):
     """Prepare one phenotype's samples, QC, adjustments and null model."""
     yser = prepare_y(famfile, y=y)
@@ -382,6 +383,7 @@ def _prepare_standard(
                                  for i in range(len(geno))], index=geno.index)
         filtered, yser, covdf = prepare_analysis(
             geno, yser, covdf, kind=adapter.KIND, simple_qc=simple_qc, maf_filter=maf_filter,
+            verbose=verbose if qc_verbose is None else qc_verbose,
         )
         if adapter.KIND == "AA" and "MOTIF" in obj.info:
             motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
@@ -614,11 +616,13 @@ def run_standard_many(adapter, hladat, config, phenotypes, famfile=None, covar=N
     covdf = prepare_covar(covar, next(iter(ys.values())).index)
     states, variants = {}, {}
     for name, y in ys.items():
+        if verbose and (simple_qc or maf_filter is not None):
+            print(f"QC for phenotype {name!r}:", flush=True)
         try:
             state, ids = _prepare_standard(
                 adapter, hladat, config, y=y, covar=covdf,
                 condition_on=condition_on, variant_filter=variant_filter, verbose=False,
-                simple_qc=simple_qc, maf_filter=maf_filter,
+                simple_qc=simple_qc, maf_filter=maf_filter, qc_verbose=verbose,
             )
         except Exception as exc:
             exc.add_note(f"While preparing phenotype {name!r}.")

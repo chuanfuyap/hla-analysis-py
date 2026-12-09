@@ -188,6 +188,7 @@ def stepwise(hladat, config: StandardConfig, *, kind="AA", selection="position",
                              for i in range(len(geno))], index=geno.index)
     filtered, phenotype, covariates = prepare_analysis(
         geno, phenotype, covariates, kind="AA", simple_qc=simple_qc, maf_filter=maf_filter,
+        verbose=verbose,
     )
     if "MOTIF" in obj.info:
         motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")

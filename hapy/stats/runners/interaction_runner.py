@@ -502,7 +502,7 @@ def _prepare_interaction(
     condition_on=None,
     *,
     variant_filter=None,
-    residue: bool = False, simple_qc=True, maf_filter=None, _shared=None):
+    residue: bool = False, simple_qc=True, maf_filter=None, _shared=None, qc_verbose=False):
     """Prepare shared genotype blocks, covariates and interaction tasks once."""
     if residue and config.mode != "pairwise":
         raise ValueError("residue=True requires mode='pairwise'.")
@@ -531,6 +531,7 @@ def _prepare_interaction(
                                  for i in range(len(geno))], index=geno.index)
         filtered, yser, covdf = prepare_analysis(
             geno, yser, covdf, kind=name, simple_qc=simple_qc, maf_filter=maf_filter,
+            verbose=qc_verbose,
         )
         if name == "AA" and "MOTIF" in obj.info:
             motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
@@ -917,7 +918,8 @@ def run_interaction(
         covar=covar, yser=yser, pair_filter=pair_filter,
         cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
         partner_data=partner_data, condition_on=condition_on,
-        variant_filter=variant_filter, residue=residue, simple_qc=simple_qc, maf_filter=maf_filter)
+        variant_filter=variant_filter, residue=residue, simple_qc=simple_qc, maf_filter=maf_filter,
+        qc_verbose=verbose)
     if verbose:
         n_variants = len(state["a_blocks"]) if state is not None else 0
         conditions = _normalize_condition_on(condition_on)
@@ -968,6 +970,8 @@ def run_interaction_many(
     shared = (hladat, index, {})
     states, tasks = {}, {}
     for name, y in ys.items():
+        if verbose and (simple_qc or maf_filter is not None):
+            print(f"QC for phenotype {name!r}:", flush=True)
         try:
             state, phenotype_tasks = _prepare_interaction(
                 adapter_a, adapter_b, hladat, config, kind, partner_kind,
@@ -975,7 +979,7 @@ def run_interaction_many(
                 cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
                 partner_data=partner_data, condition_on=condition_on,
                 variant_filter=variant_filter, residue=residue,
-                simple_qc=simple_qc, maf_filter=maf_filter, _shared=shared,
+                simple_qc=simple_qc, maf_filter=maf_filter, _shared=shared, qc_verbose=verbose,
             )
         except Exception as exc:
             exc.add_note(f"While preparing phenotype {name!r}.")
