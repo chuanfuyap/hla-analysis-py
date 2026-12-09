@@ -16,6 +16,9 @@ from __future__ import annotations
 
 import re
 import time
+from copy import copy
+from ..preprocess import prepare_analysis
+from ...data.model import _get_dosage
 from functools import partial
 from patsy import dmatrix
 from ..models.common import categorical_term
@@ -27,7 +30,7 @@ import pandas as pd
 from .logger import get_runner_logger
 from ..parallel import parallel_imap_batched
 from ..progress import ProgressPrinter, format_seconds
-from ..preprocess import prepare_phenotypes, prepare_y, prepare_covar, make_model_table, build_model_predictors, attach_model_phenotype, sample_index, _case_control_counts
+from ..preprocess import prepare_phenotypes, prepare_y, prepare_covar, make_model_table, build_model_predictors, _case_control_counts
 from ..models.standard import fit_univariate, fit_omnibus
 from ..models import standard as standard_models
 from ..adapters._samples import null_sample_ids
@@ -281,7 +284,7 @@ def _fit_stepwise_row(abt, qc, meta, variant_id, adapter, geno_cols,
         return failed
 
 
-def _run_standard_one_variant(variant_id: str, *, state: dict) -> dict:
+def _run_standard_one_variant(variant_id: str, *, state: dict, _prepared=None) -> dict:
     try:
         adapter = state["adapter"]
         hladat = state["hladat"]
@@ -293,8 +296,11 @@ def _run_standard_one_variant(variant_id: str, *, state: dict) -> dict:
         condition_on_list = state["condition_on_list"]
 
         # Main tested genotype
-        all_geno, meta = adapter.build_geno(hladat, variant_id, sample_index=yser.index,
-            **({"retain_reference": True} if adapter is AAAdapter else {}))
+        if _prepared is None:
+            all_geno, meta = adapter.build_geno(hladat, variant_id, sample_index=yser.index,
+                **({"retain_reference": True} if adapter is AAAdapter else {}))
+        else:
+            all_geno, meta = _prepared
         aa_geno = all_geno if adapter is AAAdapter else None
         geno_cols = list(all_geno.attrs.get("test_columns", all_geno.columns))
         geno_df = all_geno[geno_cols]
@@ -340,7 +346,7 @@ def _run_standard_one_variant(variant_id: str, *, state: dict) -> dict:
         raise
 
 
-def run_standard(
+def _prepare_standard(
     adapter,
     hladat,
     config,
@@ -355,15 +361,39 @@ def run_standard(
     _stepwise_positions=None,
     _stepwise_check_rank: bool = True,
     verbose: bool = True,
-    use_progress_bar: bool = False,
-    print_every: int = 100,
-) -> pd.DataFrame:
-    """Run standard association testing for a single block kind."""
-    t0 = time.perf_counter()
-
+    simple_qc=True,
+    maf_filter=None,
+):
+    """Prepare one phenotype's samples, QC, adjustments and null model."""
     yser = prepare_y(famfile, y=y)
     covdf = prepare_covar(covar, yser.index)
     covar_cols = list(covdf.columns) if covdf is not None else []
+
+    if _stepwise_scan is None:
+        index = yser.dropna().index
+        if covdf is not None:
+            index = index.intersection(covdf.dropna().index)
+        hladat = copy(hladat)
+        obj = copy(getattr(hladat, adapter.KIND))
+        geno = obj.data
+        if hladat.type == "hardcall":
+            geno = pd.DataFrame([_get_dosage(geno, obj.info, i, "hardcall")
+                                 for i in range(len(geno))], index=geno.index)
+        filtered, yser, covdf = prepare_analysis(
+            geno, yser, covdf, kind=adapter.KIND, simple_qc=simple_qc, maf_filter=maf_filter,
+        )
+        if adapter.KIND == "AA" and "MOTIF" in obj.info:
+            motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
+            removed = geno.loc[motifs & ~geno.index.isin(filtered.index)]
+            carriers = removed.ge(1).any(axis=0)
+            yser = yser.drop(index=carriers.index[carriers], errors="ignore")
+        obj.data = obj.data.loc[filtered.index].copy()
+        obj.info = obj.info.loc[filtered.index].copy()
+        setattr(hladat, adapter.KIND, obj)
+        index = yser.index
+        yser = yser.reindex(index)
+        if covdf is not None:
+            covdf = covdf.reindex(index)
 
     condition_on_list = _normalize_condition_on(condition_on)
     _validate_conditioning_variants(adapter, hladat, condition_on_list)
@@ -430,6 +460,39 @@ def run_standard(
         "stepwise_check_rank": _stepwise_check_rank,
     }
 
+    return state, variant_ids
+
+
+def run_standard(
+    adapter,
+    hladat,
+    config,
+    famfile: pd.DataFrame = None,
+    covar=None,
+    y=None,
+    variant_filter=None,
+    condition_on=None,
+    *,
+    residue: bool = False,
+    _stepwise_scan: int | None = None,
+    _stepwise_positions=None,
+    _stepwise_check_rank: bool = True,
+    verbose: bool = True,
+    use_progress_bar: bool = False,
+    print_every: int = 100,
+    simple_qc=True,
+    maf_filter=None,
+) -> pd.DataFrame:
+    """Run standard association testing for a single block kind."""
+    t0 = time.perf_counter()
+
+    state, variant_ids = _prepare_standard(
+        adapter, hladat, config, famfile, covar=covar, y=y,
+        variant_filter=variant_filter, condition_on=condition_on, residue=residue,
+        _stepwise_scan=_stepwise_scan, _stepwise_positions=_stepwise_positions,
+        _stepwise_check_rank=_stepwise_check_rank, verbose=verbose,
+        simple_qc=simple_qc, maf_filter=maf_filter,
+    )
 
     prog = (
         ProgressPrinter(
@@ -476,32 +539,6 @@ def run_standard(
     return out
 
 
-def _run_many_one_variant(variant_id, *, state):
-    adapter = state['adapter']
-    try:
-        all_geno, meta = adapter.build_geno(state['hladat'], variant_id, sample_index=state['sample_index'],
-            **({'retain_reference': True} if adapter is AAAdapter else {}))
-        geno = all_geno[list(all_geno.attrs.get('test_columns', all_geno.columns))]
-    except Exception as exc:
-        exc.add_note(f"While preparing genotype columns for variant {variant_id!r}.")
-        raise
-    geno_cols = list(geno.columns)
-    predictors = build_model_predictors(geno, state['covdf'])
-    results = {}
-    for name, y in state['phenotypes'].items():
-        try:
-            abt, qc = attach_model_phenotype(predictors, y)
-            results[name] = _fit_prepared_row(
-                abt, qc, meta, variant_id, adapter, geno_cols, state['covar_cols'],
-                state['model_type'], state['condition_on_list'], [],
-                null_cache=state.get('null_caches', {}).get(name),
-                aa_geno=all_geno if adapter is AAAdapter else None)
-        except Exception as exc:
-            exc.add_note(f"While analysing phenotype {name!r}, variant {variant_id!r}.")
-            raise
-    return results
-
-
 def _many_saving_message(verbose):
     if verbose:
         print('You can save multiple output files with:\n\n'
@@ -509,42 +546,85 @@ def _many_saving_message(verbose):
               '    result.to_csv(f"output.{name}.txt", sep="\\t", index=False)', flush=True)
 
 
+def _shared_genotype(adapter, original, hladat, variant_id, index, prepared):
+    """Subset a shared dosage matrix only when its encoding is unchanged."""
+    if original.type != "softcall":
+        return None
+    before = getattr(original, adapter.KIND).info
+    after = getattr(hladat, adapter.KIND).info
+    before = before.loc[before["AA_ID"].eq(variant_id)]
+    after = after.loc[after["AA_ID"].eq(variant_id)]
+    if not before.index.equals(after.index):
+        return None
+    geno, meta = prepared
+    geno = geno.reindex(index).sort_index()
+    meta = dict(meta)
+    if adapter is AAAdapter:
+        # A new residue set, reference or hardcall grouping needs its own design.
+        if len(after) < 2 or str(variant_id).startswith("MOTIF_"):
+            return None
+        labels = after.index.astype(str).str.rsplit("_", n=1).str[-1]
+        if any(len(label) != 1 for label in labels):
+            return None
+        data = hladat.AA.data.loc[after.index, index]
+        reference = str(data.sum(axis=1).idxmax()).rsplit("_", 1)[-1]
+        if reference != meta["Ref_AA"]:
+            return None
+        columns = list(geno.attrs.get("test_columns", geno.columns))
+        if not columns or not any(geno[c].nunique(dropna=True) > 1 for c in columns):
+            return None
+        meta["AA_AF"] = aa_frequency(geno, geno.index)
+    return geno, meta
+
+
+def _run_many_one_variant(variant_id, *, adapter, original, index, states):
+    """Prepare a variant once where possible, then test eligible phenotypes."""
+    shared = None
+    if original.type == "softcall":
+        shared = adapter.build_geno(original, variant_id, index,
+            **({"retain_reference": True} if adapter is AAAdapter else {}))
+    results = {}
+    for name, state in states.items():
+        if variant_id not in state["variant_ids"]:
+            continue
+        try:
+            prepared = None if shared is None else _shared_genotype(
+                adapter, original, state["hladat"], variant_id, state["yser"].index, shared)
+            results[name] = _run_standard_one_variant(variant_id, state=state, _prepared=prepared)
+        except Exception as exc:
+            exc.add_note(f"While analysing phenotype {name!r}, variant {variant_id!r}.")
+            raise
+    return results
+
+
 def run_standard_many(adapter, hladat, config, phenotypes, famfile=None, covar=None,
-                      condition_on=None, *, variant_filter=None, verbose=True, use_progress_bar=False, print_every=100):
-    """One worker pool; prepare each variant once and fit all phenotypes locally."""
-    t0 = time.perf_counter()
-
+                      condition_on=None, *, variant_filter=None, verbose=True,
+                      use_progress_bar=False, print_every=100,
+                      simple_qc=True, maf_filter=None):
+    """Test each variant against its eligible phenotypes using one worker pool."""
     ys = prepare_phenotypes(phenotypes, famfile)
-    index = next(iter(ys.values())).index
-    covdf = prepare_covar(covar, index)
-    covar_cols = list(covdf.columns) if covdf is not None else []
-    conditions = _normalize_condition_on(condition_on)
-    _validate_conditioning_variants(adapter, hladat, conditions)
-    covdf, covar_cols = _prepare_conditions(adapter, hladat, index, covdf, conditions)
-
-    variants = [v for v in adapter.iter_variants(hladat) if v not in set(conditions)]
-    if variant_filter is not None:
-        info_df = getattr(hladat, adapter.KIND).info
-        selected = []
-        for variant_id in variants:
-            rows = info_df[info_df['AA_ID'] == variant_id] if 'AA_ID' in info_df else info_df.loc[info_df.index == variant_id]
-            meta = rows.iloc[0].to_dict() if len(rows) else {}
-            ctx = dict(analysis='standard', kind=adapter.KIND,
-                       variant_id=variant_id, meta=meta, geno_cols=[])
-            if variant_filter(ctx):
-                selected.append(variant_id)
-        variants = selected
-    genetic_ids = null_sample_ids(adapter, hladat, index, variants)
-    null_caches = {name: _prepare_shared_null(genetic_ids, y, covdf, covar_cols, config.model_type)
-                   for name, y in ys.items()}
-    state = dict(adapter=adapter, hladat=hladat, sample_index=index, covdf=covdf,
-                 covar_cols=covar_cols, phenotypes=ys, model_type=config.model_type,
-                 condition_on_list=conditions, null_caches=null_caches)
+    covdf = prepare_covar(covar, next(iter(ys.values())).index)
+    states, variants = {}, {}
+    for name, y in ys.items():
+        try:
+            state, ids = _prepare_standard(
+                adapter, hladat, config, y=y, covar=covdf,
+                condition_on=condition_on, variant_filter=variant_filter, verbose=False,
+                simple_qc=simple_qc, maf_filter=maf_filter,
+            )
+        except Exception as exc:
+            exc.add_note(f"While preparing phenotype {name!r}.")
+            raise
+        states[name] = dict(state, variant_ids=set(ids))
+        variants.update(dict.fromkeys(ids))
+    index = pd.DataFrame(ys).dropna(how="all").index
+    rows = {name: [] for name in ys}
     if verbose:
+        conditions = _normalize_condition_on(condition_on)
         print("----------------", flush=True)
         print(f"STARTING ANALYSES on:\t{adapter.KIND}, model={config.model_type}", flush=True)
         print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{len(variants)}", flush=True)
-        print(f'Analysing {len(ys)} phenotypes across {len(variants)} variants.', flush=True)
+        print(f"Analysing {len(ys)} phenotypes across {len(variants)} variants.", flush=True)
         if conditions:
             print(f"CONDITIONING ON:\t{conditions}", flush=True)
         print(
@@ -554,34 +634,27 @@ def run_standard_many(adapter, hladat, config, phenotypes, famfile=None, covar=N
         )
         print("----------------", flush=True)
         print()
-    progress = ProgressPrinter(total=len(variants), desc=f'standard_many[{adapter.KIND}]',
+    progress = ProgressPrinter(total=len(variants), desc=f"standard_many[{adapter.KIND}]",
         use_tqdm=use_progress_bar, print_every=print_every) if verbose else None
-    rows = {name: [] for name in ys}
-
-    for batch in parallel_imap_batched(partial(_run_many_one_variant, state=state), variants,
-            config.n_jobs, config.backend, batch_size=getattr(config, 'batch_size', 32),
-            max_in_flight=getattr(config, 'chunksize', None)):
-        for name, row in batch.items():
-            rows[name].append(row)
+    worker = partial(_run_many_one_variant, adapter=adapter, original=hladat, index=index, states=states)
+    try:
+        for output in parallel_imap_batched(worker, list(variants), config.n_jobs, config.backend,
+                batch_size=config.batch_size, max_in_flight=config.chunksize):
+            for name, result in output.items():
+                rows[name].extend(result if isinstance(result, list) else [result])
+            if progress is not None:
+                progress.update(1)
+    finally:
         if progress is not None:
-            progress.update(1)
-
-    if progress is not None:
-        progress.close()
-
+            progress.close()
     results = {}
     for name, values in rows.items():
-        out = pd.DataFrame(values)
-        for col in ['COND_VARIANTS', 'SKIPPED_COND_VARIANTS']:
-            if col in out:
-                out[col] = out[col].replace('', np.nan)
-        results[name] = _clean_output(out)
-        if adapter.KIND == 'AA':
+        df = pd.DataFrame(values)
+        for column in ("COND_VARIANTS", "SKIPPED_COND_VARIANTS"):
+            if column in df:
+                df[column] = df[column].replace("", np.nan)
+        results[name] = _clean_output(df)
+        if adapter is AAAdapter:
             results[name] = _ensure_aa_output_info(results[name])
-
-    if verbose:
-        if adapter.KIND == 'AA':
-            _report_aa_skips(results.values())
-        print(f"standard[{adapter.KIND}] done in {format_seconds(time.perf_counter() - t0)}", flush=True)
     _many_saving_message(verbose)
     return results

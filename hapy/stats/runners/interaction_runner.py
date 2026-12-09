@@ -18,6 +18,9 @@ Conditional A-side adjustment:
 from __future__ import annotations
 
 import time
+from copy import copy
+from ..preprocess import prepare_analysis
+from ...data.model import _get_dosage
 from functools import partial
 import numpy as np
 import pandas as pd
@@ -28,7 +31,7 @@ from ..preprocess import prepare_phenotypes, prepare_y, prepare_covar, make_mode
 from ..models.interaction import fit_pairwise_interaction, fit_block_omnibus_interaction, _failed_result
 from ..adapters.aa import AAAdapter, aa_frequency
 from ..models._residue import can_reverse, reverse_interaction
-from .standard_runner import _many_saving_message
+from .standard_runner import _many_saving_message, _shared_genotype
 
 
 def _af_safe(series: pd.Series) -> float:
@@ -490,8 +493,7 @@ def _prepare_interaction(
     condition_on=None,
     *,
     variant_filter=None,
-    residue: bool = False,
-):
+    residue: bool = False, simple_qc=True, maf_filter=None, _shared=None):
     """Prepare shared genotype blocks, covariates and interaction tasks once."""
     if residue and config.mode != "pairwise":
         raise ValueError("residue=True requires mode='pairwise'.")
@@ -499,6 +501,41 @@ def _prepare_interaction(
         raise TypeError("variant_filter must be callable or None; use the ID/gene filter helpers.")
 
     covdf = prepare_covar(covar, yser.index)
+    index = yser.dropna().index
+    if covdf is not None:
+        index = index.intersection(covdf.dropna().index)
+    if partner_kind == "DF" and partner_data is not None:
+        index = index.intersection(partner_data.dropna().index)
+    hladat = copy(hladat)
+    for name in dict.fromkeys(k for k in (kind, partner_kind) if k in ("AA", "HLA", "SNP")):
+        obj = getattr(hladat, name)
+        complete = obj.data.columns[obj.data.notna().all(axis=0)]
+        index = index[index.isin(complete)]
+        if hladat.type == "hardcall":
+            index = index[(index + ".1").isin(complete)]
+    yser = yser.reindex(index)
+    for name in dict.fromkeys(k for k in (kind, partner_kind) if k in ("AA", "HLA", "SNP")):
+        obj = copy(getattr(hladat, name))
+        geno = obj.data
+        if hladat.type == "hardcall":
+            geno = pd.DataFrame([_get_dosage(geno, obj.info, i, "hardcall")
+                                 for i in range(len(geno))], index=geno.index)
+        filtered, yser, covdf = prepare_analysis(
+            geno, yser, covdf, kind=name, simple_qc=simple_qc, maf_filter=maf_filter,
+        )
+        if name == "AA" and "MOTIF" in obj.info:
+            motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
+            removed = geno.loc[motifs & ~geno.index.isin(filtered.index)]
+            carriers = removed.ge(1).any(axis=0)
+            yser = yser.drop(index=carriers.index[carriers], errors="ignore")
+        obj.data = obj.data.loc[filtered.index].copy()
+        obj.info = obj.info.loc[filtered.index].copy()
+        setattr(hladat, name, obj)
+    index = yser.index
+    yser = yser.reindex(index)
+    if covdf is not None:
+        covdf = covdf.reindex(index)
+
 
     # ----------------------------
     # Validate B block selection
@@ -566,8 +603,19 @@ def _prepare_interaction(
         if not a_ids:
             return None, []
 
-    a_full_blocks = {vid: adapter_a.build_geno(hladat, vid, sample_index=yser.index,
-        **({"retain_reference": True} if adapter_a is AAAdapter else {})) for vid in a_ids}
+    def build(adapter, variant_id):
+        extra = {"retain_reference": True} if adapter is AAAdapter else {}
+        if _shared is not None and hladat.type == "softcall":
+            original, index, blocks = _shared
+            key = adapter.KIND, variant_id
+            if key not in blocks:
+                blocks[key] = adapter.build_geno(original, variant_id, index, **extra)
+            prepared = _shared_genotype(adapter, original, hladat, variant_id, yser.index, blocks[key])
+            if prepared is not None:
+                return prepared
+        return adapter.build_geno(hladat, variant_id, yser.index, **extra)
+
+    a_full_blocks = {vid: build(adapter_a, vid) for vid in a_ids}
     a_blocks = {vid: (df[list(df.attrs.get("test_columns", df.columns))], meta)
                 for vid, (df, meta) in a_full_blocks.items()}
 
@@ -578,8 +626,7 @@ def _prepare_interaction(
         b_blocks = {"DF_BLOCK": (partner_data.copy(), {"VARIANT": "DF_BLOCK"})}
     else:
         b_ids = list(adapter_b.iter_variants(hladat))
-        b_blocks = {vid: adapter_b.build_geno(hladat, vid, sample_index=yser.index,
-            **({"retain_reference": True} if adapter_b is AAAdapter else {})) for vid in b_ids}
+        b_blocks = {vid: build(adapter_b, vid) for vid in b_ids}
 
     b_full_blocks = b_blocks
     b_blocks = {vid: (df[list(df.attrs.get("test_columns", df.columns))], meta)
@@ -789,20 +836,6 @@ def _clean_interaction_results(rows, pairwise):
     return _order_interaction_output(out)
 
 
-def _run_many_interaction_task(task, *, state):
-    """Run all phenotypes inside one prepared interaction task."""
-    worker = _run_pairwise_task if state["config"].mode == "pairwise" else _run_omnibus_task
-    results = {}
-    for name, phenotype in state["phenotypes"].items():
-        try:
-            local = dict(state, yser=phenotype)
-            results[name] = worker(task, state=local)
-        except Exception as exc:
-            exc.add_note(f"While analysing phenotype {name!r}, interaction task {task!r}.")
-            raise
-    return results
-
-
 def _run_prepared_interaction(state, tasks, *, verbose, use_progress_bar, print_every, started=None):
     """Fit prepared interaction tasks for one phenotype using the existing workers."""
     if state is None:
@@ -852,6 +885,8 @@ def run_interaction(
     verbose: bool = True,
     use_progress_bar: bool = False,
     print_every: int = 500,
+    simple_qc=True,
+    maf_filter=None,
 ) -> pd.DataFrame:
     """Prepare and run interaction analysis for one phenotype."""
     started = time.perf_counter()
@@ -861,7 +896,7 @@ def run_interaction(
         covar=covar, yser=yser, pair_filter=pair_filter,
         cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
         partner_data=partner_data, condition_on=condition_on,
-        variant_filter=variant_filter, residue=residue)
+        variant_filter=variant_filter, residue=residue, simple_qc=simple_qc, maf_filter=maf_filter)
     if verbose:
         n_variants = len(state["a_blocks"]) if state is not None else 0
         conditions = _normalize_condition_on(condition_on)
@@ -901,25 +936,50 @@ def run_interaction_many(
     verbose: bool = True,
     use_progress_bar: bool = False,
     print_every: int = 500,
+    simple_qc=True,
+    maf_filter=None,
 ) -> dict[str, pd.DataFrame]:
-    """Prepare shared inputs once; each interaction task fits all phenotypes."""
-    started = time.perf_counter()
+    """Test each pair against its eligible phenotypes using one worker pool."""
     ys = prepare_phenotypes(phenotypes, famfile)
-    yser = next(iter(ys.values()))
-    state, tasks = _prepare_interaction(
-        adapter_a, adapter_b, hladat, config, kind, partner_kind,
-        covar=covar, yser=yser, pair_filter=pair_filter,
-        cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
-        partner_data=partner_data, condition_on=condition_on,
-        variant_filter=variant_filter, residue=residue)
+    covdf = prepare_covar(covar, next(iter(ys.values())).index)
+    index = pd.DataFrame(ys).dropna(how="all").index
+    # Prepare the genotype inputs once for this call.
+    shared = (hladat, index, {})
+    states, tasks = {}, {}
+    for name, y in ys.items():
+        try:
+            state, phenotype_tasks = _prepare_interaction(
+                adapter_a, adapter_b, hladat, config, kind, partner_kind,
+                covar=covdf, yser=y, pair_filter=pair_filter,
+                cov_block_cols=cov_block_cols, baseline_covar_cols=baseline_covar_cols,
+                partner_data=partner_data, condition_on=condition_on,
+                variant_filter=variant_filter, residue=residue,
+                simple_qc=simple_qc, maf_filter=maf_filter, _shared=shared,
+            )
+        except Exception as exc:
+            exc.add_note(f"While preparing phenotype {name!r}.")
+            raise
+        allowed = {}
+        for task in phenotype_tasks:
+            if config.mode == "one_vs_block_omnibus":
+                key = (task[0], task[1], task[3], task[4]) if task[0] == "A_BLOCK" else task[:4]
+            elif residue:
+                key = task[0], task[2]
+            else:
+                key = task
+            allowed[key] = task
+            tasks[key] = None
+        if state is not None:
+            states[name] = (state, allowed)
+    rows = {name: {} for name in ys}
     if verbose:
-        n_variants = len(state["a_blocks"]) if state is not None else 0
+        variants = {variant for state, _ in states.values() for variant in state["a_blocks"]}
         conditions = _normalize_condition_on(condition_on)
         print("----------------", flush=True)
         print(f"STARTING INTERACTION ANALYSES on: {kind} x {partner_kind}, "
               f"model={config.model_type} MODE: {config.mode}", flush=True)
-        print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{n_variants}", flush=True)
-        print(f"Analysing {len(ys)} phenotypes across {n_variants} variants.", flush=True)
+        print(f"VARIANTS SCHEDULED FOR ANALYSIS:\t{len(variants)}", flush=True)
+        print(f"Analysing {len(ys)} phenotypes across {len(tasks)} interaction tasks.", flush=True)
         if conditions:
             print(f"CONDITIONING ON:\t{conditions}", flush=True)
         print(f"parallel: n_jobs={config.n_jobs}, backend={config.backend}, "
@@ -927,27 +987,40 @@ def run_interaction_many(
               f"chunksize={getattr(config, 'chunksize', None)}", flush=True)
         print("----------------", flush=True)
         print()
-    rows = {name: [] for name in ys}
-    pairwise = config.mode == "pairwise"
-    label = f"interaction_many[{kind} x {partner_kind}]"
-    progress = ProgressPrinter(total=len(tasks), desc=label,
+    progress = ProgressPrinter(total=len(tasks), desc=f"interaction_many[{kind} x {partner_kind}]",
         use_tqdm=use_progress_bar, print_every=print_every) if verbose else None
+    worker = partial(_run_many_interaction_task, states=states)
     try:
-        if state is not None:
-            state = dict(state, phenotypes=ys)
-            for batch in parallel_imap_batched(partial(_run_many_interaction_task, state=state),
-                    tasks, config.n_jobs, config.backend,
-                    batch_size=getattr(config, "batch_size", 32),
-                    max_in_flight=getattr(config, "chunksize", None)):
-                for name, result in batch.items():
-                    rows[name].extend(result if isinstance(result, list) else [result])
-                if progress is not None:
-                    progress.update(1)
+        for key, output in parallel_imap_batched(worker, list(tasks), config.n_jobs, config.backend,
+                batch_size=config.batch_size, max_in_flight=config.chunksize):
+            for name, result in output.items():
+                rows[name][key] = result if isinstance(result, list) else [result]
+            if progress is not None:
+                progress.update(1)
     finally:
         if progress is not None:
             progress.close()
-    results = {name: _clean_interaction_results(values, pairwise) for name, values in rows.items()}
-    if verbose:
-        print(f"{label} done in {format_seconds(time.perf_counter() - started)}", flush=True)
+    results = {}
+    for name in ys:
+        values = []
+        if name in states:
+            for key in states[name][1]:
+                values.extend(rows[name][key])
+        results[name] = _clean_interaction_results(values, config.mode == "pairwise")
     _many_saving_message(verbose)
     return results
+
+
+def _run_many_interaction_task(key, *, states):
+    """Run each phenotype's own design for the same interaction pair."""
+    results = {}
+    for name, (state, tasks) in states.items():
+        if key not in tasks:
+            continue
+        worker = _run_pairwise_task if state["config"].mode == "pairwise" else _run_omnibus_task
+        try:
+            results[name] = worker(tasks[key], state=state)
+        except Exception as exc:
+            exc.add_note(f"While analysing phenotype {name!r}, interaction task {tasks[key]!r}.")
+            raise
+    return key, results

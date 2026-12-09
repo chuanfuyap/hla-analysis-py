@@ -10,6 +10,9 @@ in preprocess.build_survival_table().
 from __future__ import annotations
 
 import time
+from copy import copy
+from ..preprocess import prepare_analysis
+from ...data.model import _get_dosage
 from functools import partial
 import numpy as np
 import pandas as pd
@@ -112,11 +115,40 @@ def run_survival(
     verbose: bool = True,
     use_progress_bar: bool = False,
     print_every: int = 100,
+    simple_qc=True,
+    maf_filter=None,
 ) -> pd.DataFrame:
     t0 = time.perf_counter()
 
     iid_index = pd.Index(famfile["IID"].astype(str), name="IID")
     covdf = prepare_covar(covar, iid_index)
+    baseline, _ = build_survival_table(pd.DataFrame(index=iid_index), event_time,
+                                       cov=covdf, dynamic_covar=dynamic_covar)
+    index = pd.Index(baseline["sample_id"].unique())
+    if covdf is not None:
+        index = index.intersection(covdf.dropna().index)
+    hladat = copy(hladat)
+    pheno = pd.Series(0., index=index)
+    obj = copy(getattr(hladat, kind))
+    geno = obj.data
+    if hladat.type == "hardcall":
+        geno = pd.DataFrame([_get_dosage(geno, obj.info, i, "hardcall")
+                             for i in range(len(geno))], index=geno.index)
+    filtered, pheno, covdf = prepare_analysis(
+        geno, pheno, covdf, kind=kind, simple_qc=simple_qc, maf_filter=maf_filter,
+    )
+    if kind == "AA" and "MOTIF" in obj.info:
+        motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")
+        removed = geno.loc[motifs & ~geno.index.isin(filtered.index)]
+        carriers = removed.ge(1).any(axis=0)
+        pheno = pheno.drop(index=carriers.index[carriers], errors="ignore")
+    obj.data = obj.data.loc[filtered.index].copy()
+    obj.info = obj.info.loc[filtered.index].copy()
+    setattr(hladat, kind, obj)
+    index = pheno.index
+    if covdf is not None:
+        covdf = covdf.reindex(index)
+    iid_index = index
     variant_ids = list(adapter.iter_variants(hladat))
     if variant_filter is not None:
         block = getattr(hladat, kind)

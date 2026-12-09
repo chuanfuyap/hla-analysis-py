@@ -142,7 +142,7 @@ def analyse_many(
     print_every: int = 100,
 ) -> dict[str, pd.DataFrame]:
     """Run standard association analysis separately for multiple phenotype columns.
-    Each phenotype uses its own complete-case samples and genotype QC.
+    Each phenotype uses its own samples and QC.
 
     Parameters
     ----------
@@ -507,7 +507,7 @@ def interaction_many(
 
     Notes
     -----
-    Each phenotype uses the existing single-phenotype interaction analysis.
+    Each phenotype uses its own samples and QC.
 
     Examples
     --------

@@ -16,7 +16,7 @@ from os import PathLike
 
 import numpy as np
 import pandas as pd
-
+from ..data.HLAdat import _qc_count, _qc_prob
 
 def sample_index(values, *, source: str = "Samples") -> pd.Index:
     """Canonical IID labels; ambiguous or missing sample identifiers are errors."""
@@ -410,3 +410,28 @@ def build_survival_table(
     if dynamic_covar is not None:
         qc["N_intervals"] = int(len(cox_df))
     return cox_df, qc
+
+
+def prepare_analysis(geno, pheno, covar=None, *,
+                     kind="AA", simple_qc=True, maf_filter=None):
+    """Align samples and filter genotype features before analysis."""
+    
+
+    marker_ids = geno.index
+    parts = [geno.T, pheno.rename("Y")]
+    if covar is not None:
+        parts.append(covar)
+    df = pd.concat(parts, axis=1, join="inner")
+    # Overlapping names would make genotype selection ambiguous.
+    if not df.columns.is_unique:
+        raise ValueError("Genotype, phenotype and covariate names must be unique.")
+    df = df.dropna()
+    geno = df[marker_ids].T
+    if maf_filter is not None:
+        geno = _qc_prob(geno, maf_filter, preserve_missing=True)
+    elif simple_qc:
+        geno = _qc_count(geno, minor=kind in ("HLA", "SNP"))
+    pheno = df["Y"]
+    if covar is not None:
+        covar = df[covar.columns]
+    return geno, pheno, covar
