@@ -206,9 +206,9 @@ Hazard ratios and confidence intervals are reported for single-column tests, whi
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `n_jobs` | `int` | `1` | Number of workers. Use `1` for sequential execution. |
-| `backend` | `str` | `"process"` | Parallel backend: `"process"` or `"thread"`. Used when `n_jobs > 1`. |
+| `backend` | `str` | `"thread"` | Parallel backend: `"process"` or `"thread"`. Used when `n_jobs > 1`. |
 | `batch_size` | `int` | `32` | Number of analysis tasks per submitted batch. |
-| `chunksize` | `int` | `8` | Maximum number of batch futures in flight, not the number of tasks per batch. |
+| `chunksize` | `int` or `None` | `None` | Maximum number of batch futures in flight. `None` uses twice the worker count. |
 
 With multiple process workers, put script execution inside
 `if __name__ == "__main__":`. Parallel settings do not select a different

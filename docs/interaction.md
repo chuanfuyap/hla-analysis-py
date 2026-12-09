@@ -170,9 +170,9 @@ results = hp.stats.interaction(
 |---|---|---|---|
 | `model_type` | `str` | **Required** | `"logit"` for binary outcomes or `"linear"` for continuous outcomes. |
 | `n_jobs` | `int` | `1` | Number of workers. Use `1` for sequential execution. |
-| `backend` | `str` | `"process"` | Parallel backend: `"process"` or `"thread"`. Used when `n_jobs > 1`. |
+| `backend` | `str` | `"thread"` | Parallel backend: `"process"` or `"thread"`. Used when `n_jobs > 1`. |
 | `batch_size` | `int` | `32` | Number of analysis tasks per submitted batch. |
-| `chunksize` | `int` | `8` | Maximum number of batch futures in flight, not the number of tasks per batch. |
+| `chunksize` | `int` or `None` | `None` | Maximum number of batch futures in flight. `None` uses twice the worker count. |
 | `mode` | `str` | `"pairwise"` | `"pairwise"` or `"one_vs_block_omnibus"`. Omnibus requires AA on at least one side. |
 
 Process execution requires an `if __name__ == "__main__":` script guard.

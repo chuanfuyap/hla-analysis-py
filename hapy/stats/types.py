@@ -20,19 +20,19 @@ class StandardConfig:
     n_jobs : int
         Number of parallel workers. Use 1 for sequential.
     backend : str
-        "process" or "thread".
+        "thread" (default) or "process".
     batch_size : int
         Number of variants handled inside one submitted future (batch-per-future).
         Larger reduces overhead; too large reduces responsiveness and may increase tail latency.
     chunksize : int or None
         Maximum number of *batch futures* in flight at once (submission window).
-        Rule of thumb: 2*n_jobs .. 10*n_jobs.
+        None uses twice the number of workers.
     """
     model_type: ModelType
     n_jobs: int = 1
-    backend: Backend = "process"
+    backend: Backend = "thread"
     batch_size: int = 32
-    chunksize: int = 8  # interpreted as "max in-flight batches"
+    chunksize: int | None = None  # interpreted as "max in-flight batches"
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,6 @@ class SurvivalConfig:
     n_jobs/backend/batch_size/chunksize follow same meaning as StandardConfig.
     """
     n_jobs: int = 1
-    backend: Backend = "process"
+    backend: Backend = "thread"
     batch_size: int = 32
-    chunksize: int = 8
+    chunksize: int | None = None
