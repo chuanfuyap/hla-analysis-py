@@ -179,7 +179,8 @@ def _run_omnibus_task(task, *, state: dict) -> dict:
         geno = pd.concat([b_df[[partner_col]], a_df[block_cols]], axis=1)
 
         # Join genotype data with phenotype/covariates and compute QC
-        abt, qc = make_model_table(geno, yser, covdf_model)
+        abt, qc = make_model_table(geno, yser, covdf_model,
+                                   prepared=state.get("samples_prepared", False))
 
         # Start output row with QC metrics
         row = {}
@@ -237,7 +238,8 @@ def _run_omnibus_task(task, *, state: dict) -> dict:
     geno = pd.concat([a_df[[partner_col]], b_df[block_cols]], axis=1)
 
     # Join genotype data with phenotype/covariates and compute QC
-    abt, qc = make_model_table(geno, yser, covdf_model)
+    abt, qc = make_model_table(geno, yser, covdf_model,
+                                   prepared=state.get("samples_prepared", False))
 
     # Start output row with QC metrics
     row = {}
@@ -338,10 +340,15 @@ def _run_residue_pairs(task, state):
         occupied.add(alias)
         b_names[col] = alias
     genotype = pd.concat([a_full, b_full.rename(columns=b_names)], axis=1)
-    missing = genotype.isna()
     prepared = None
-    if missing.any(axis=1).equals(missing.all(axis=1)):
-        shared, qc = make_model_table(genotype, state["yser"], state["covdf_model"])
+    if state.get("samples_prepared", False):
+        same_missingness = True
+    else:
+        missing = genotype.isna()
+        same_missingness = missing.any(axis=1).equals(missing.all(axis=1))
+    if same_missingness:
+        shared, qc = make_model_table(genotype, state["yser"], state["covdf_model"],
+                                      prepared=state.get("samples_prepared", False))
         prepared = (shared, qc, b_names)
     groups = {}
     for ac, bc in pairs:
@@ -377,7 +384,8 @@ def _fit_residue_pair(a_id, ac, b_id, bc, source, reverse, fitted, state, prepar
             target = prepared[0]
         else:
             target, _ = make_model_table(pd.concat([a_full[[ac]], b_full[[bc]].rename(columns={bc: target_bc})], axis=1),
-                                         state["yser"], state["covdf_model"])
+                                         state["yser"], state["covdf_model"],
+                                         prepared=state.get("samples_prepared", False))
         valid = (model is not None and pd.notna(old_row.get("P-value"))
                  and target.index.equals(abt.index))
         for side, variant, col, source_col, flip in zip(("a", "b"), (a_id, b_id), (ac, bc), source, reverse):
@@ -425,7 +433,8 @@ def _run_pairwise_task(task: tuple[str, str, str, str], *, state: dict, _details
     else:
         model_bc = bc if ac != bc else "__partner_dosage"
         geno = pd.concat([a_df[[ac]], b_df[[bc]].rename(columns={bc: model_bc})], axis=1)
-        abt, qc = make_model_table(geno, yser, covdf_model)
+        abt, qc = make_model_table(geno, yser, covdf_model,
+                                   prepared=state.get("samples_prepared", False))
 
     row: dict = {}
     row.update(qc)
@@ -655,7 +664,19 @@ def _prepare_interaction(
     else:
         baseline_covars_model = list(baseline_covars)
 
+    # Check actual designs once, including conditioning, before skipping per-fit checks.
+    samples_prepared = True
+    for df, _ in list(a_full_blocks.values()) + list(b_full_blocks.values()):
+        if not df.index.equals(yser.index) or df.isna().to_numpy().any():
+            samples_prepared = False
+            break
+    if covdf_model is not None:
+        samples_prepared = (samples_prepared
+                            and covdf_model.index.equals(yser.index)
+                            and not covdf_model.isna().to_numpy().any())
+
     worker_state = {
+        "samples_prepared": samples_prepared,
         "a_blocks": a_blocks,
         "a_full_blocks": a_full_blocks,
         "b_full_blocks": b_full_blocks,

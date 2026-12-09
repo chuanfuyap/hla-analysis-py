@@ -321,7 +321,8 @@ def _run_standard_one_variant(variant_id: str, *, state: dict, _prepared=None) -
             if not variant_filter(ctx):
                 return {**meta, "VARIANT": variant_id, "INFO": "excluded by variant filter"}
 
-        abt, qc = make_model_table(geno_df, yser, covdf_local)
+        abt, qc = make_model_table(geno_df, yser, covdf_local,
+                                   prepared=state.get("samples_prepared", False))
         ovr_source = None
         if state.get("residue", False) and aa_geno is not None:
             ovr_source = pd.concat([build_model_predictors(aa_geno, covdf_local), yser.rename("Y")], axis=1)
@@ -442,11 +443,18 @@ def _prepare_standard(
 
     if variant_ids:
         covdf, covar_cols = _prepare_conditions(adapter, hladat, yser.index, covdf, condition_on_list)
+    # Hardcall grouping and stepwise inputs still need their per-model sample checks.
+    samples_prepared = _stepwise_scan is None and hladat.type == "softcall"
+    if covdf is not None:
+        samples_prepared = (samples_prepared
+                            and covdf.index.equals(yser.index)
+                            and not covdf.isna().to_numpy().any())
     genetic_ids = null_sample_ids(adapter, hladat, yser.index, variant_ids)
     null_cache = _prepare_shared_null(genetic_ids, yser, covdf, covar_cols, config.model_type)
 
     state = {
         "adapter": adapter,
+        "samples_prepared": samples_prepared,
         "hladat": hladat,
         "yser": yser,
         "covdf": covdf,

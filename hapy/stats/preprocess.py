@@ -229,7 +229,8 @@ def _case_control_counts(abt: pd.DataFrame) -> dict:
     return {"N_case": np.nan, "N_control": np.nan}
 
 
-def make_model_table(geno_df: pd.DataFrame, y: pd.Series, cov: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
+def make_model_table(geno_df: pd.DataFrame, y: pd.Series, cov: pd.DataFrame | None = None,
+                     *, prepared: bool = False) -> tuple[pd.DataFrame, dict]:
     """
     Construct the modelling table for standard/interaction analyses.
 
@@ -241,6 +242,8 @@ def make_model_table(geno_df: pd.DataFrame, y: pd.Series, cov: pd.DataFrame | No
         Phenotype series indexed by IID (name 'Y').
     cov : pandas.DataFrame or None
         Optional covariate DataFrame indexed by IID.
+    prepared : bool, default False
+        Skip repeated sample checks for complete, aligned analysis inputs.
 
     Returns
     -------
@@ -254,25 +257,27 @@ def make_model_table(geno_df: pd.DataFrame, y: pd.Series, cov: pd.DataFrame | No
           - N_used: final rows used
           - N_case/N_control: if binary on final rows
     """
-    geno_df = geno_df.copy()
-    geno_df.index = sample_index(geno_df.index, source="Genotypes")
-    y = y.copy()
-    y.index = sample_index(y.index, source="Phenotype")
-    y.name = "Y"
-    parts = [geno_df, y.to_frame()]
+    if not prepared:
+        geno_df = geno_df.copy()
+        geno_df.index = sample_index(geno_df.index, source="Genotypes")
+        y = y.copy()
+        y.index = sample_index(y.index, source="Phenotype")
+        if cov is not None:
+            cov = cov.copy()
+            cov.index = sample_index(cov.index, source="Covariates")
+    parts = [geno_df, y.rename("Y").to_frame()]
     if cov is not None:
-        cov = cov.copy()
-        cov.index = sample_index(cov.index, source="Covariates")
         parts.insert(1, cov)
-
     abt = pd.concat(parts, axis=1)
-
+    abt.index = abt.index.rename("IID")
     n_total = int(abt.shape[0])
-    n_missing_y = int(abt["Y"].isna().sum())
-
-    abt = abt.dropna(subset=["Y"])
-    n_dropped_other = int(abt.isna().any(axis=1).sum())
-    abt = abt.dropna(axis=0)
+    n_missing_y = 0
+    n_dropped_other = 0
+    if not prepared:
+        n_missing_y = int(abt["Y"].isna().sum())
+        abt = abt.dropna(subset=["Y"])
+        n_dropped_other = int(abt.isna().any(axis=1).sum())
+        abt = abt.dropna(axis=0)
 
     qc = {
         "N_total": n_total,

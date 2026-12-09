@@ -147,6 +147,13 @@ def fit_pairwise_interaction(
         compute_lrt=True additionally returns LR_p and Anova_p comparisons.
         With _return_model=True, returns (results, fitted model).
     """
+    if (pd.api.types.is_numeric_dtype(abt[a_col])
+            and pd.api.types.is_numeric_dtype(abt[b_col])):
+        # No overlap means the interaction coefficient cannot be estimated.
+        if not (abt[a_col] * abt[b_col]).ne(0).any():
+            out = _failed_result("interaction is all zero")
+            return (out, None) if _return_model else out
+
     # Private worker-only access permits exact contrast/covariance transforms.
     cov_terms = _terms(abt, baseline_covars)
     a_t = _term(abt, a_col)
@@ -246,7 +253,15 @@ def fit_block_omnibus_interaction(
     null_terms = cov_terms + [partner_t] + block_terms
     nullf = "Y ~ " + " + ".join(null_terms) if null_terms else "Y ~ 1"
 
-    interaction_terms = [f"{partner_t}:{bt}" for bt in block_terms]
+    interaction_cols = block_cols
+    if pd.api.types.is_numeric_dtype(abt[partner_col]):
+        # Keep every main effect; omit only unsupported interaction terms.
+        interaction_cols = [col for col in block_cols
+                            if not pd.api.types.is_numeric_dtype(abt[col])
+                            or (abt[col] * abt[partner_col]).ne(0).any()]
+    if not interaction_cols:
+        return _failed_result("all interactions are zero", omnibus=True)
+    interaction_terms = [f"{partner_t}:{_term(abt, col)}" for col in interaction_cols]
     altf = nullf + (" + " + " + ".join(interaction_terms) if interaction_terms else "")
 
     alt = _fit(altf, abt, model_type)
