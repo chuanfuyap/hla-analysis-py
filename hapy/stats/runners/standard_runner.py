@@ -384,6 +384,7 @@ def _prepare_standard(
         filtered, yser, covdf = prepare_analysis(
             geno, yser, covdf, kind=adapter.KIND, simple_qc=simple_qc, maf_filter=maf_filter,
             verbose=verbose if qc_verbose is None else qc_verbose,
+            variant_ids=obj.info["AA_ID"],
         )
         if adapter.KIND == "AA" and "MOTIF" in obj.info:
             motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")

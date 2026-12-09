@@ -117,6 +117,7 @@ def compare_positions(
                              for i in range(len(geno))], index=geno.index)
     filtered, phenotype, covdf = prepare_analysis(
         geno, phenotype, covdf, kind="AA", simple_qc=simple_qc, maf_filter=maf_filter,
+        variant_ids=obj.info["AA_ID"],
     )
     if "MOTIF" in obj.info:
         motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")

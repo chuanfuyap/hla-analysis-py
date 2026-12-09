@@ -532,6 +532,7 @@ def _prepare_interaction(
         filtered, yser, covdf = prepare_analysis(
             geno, yser, covdf, kind=name, simple_qc=simple_qc, maf_filter=maf_filter,
             verbose=qc_verbose,
+            variant_ids=obj.info["AA_ID"],
         )
         if name == "AA" and "MOTIF" in obj.info:
             motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")

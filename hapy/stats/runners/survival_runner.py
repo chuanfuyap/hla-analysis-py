@@ -137,6 +137,7 @@ def run_survival(
     filtered, pheno, covdf = prepare_analysis(
         geno, pheno, covdf, kind=kind, simple_qc=simple_qc, maf_filter=maf_filter,
         verbose=verbose,
+        variant_ids=obj.info["AA_ID"],
     )
     if kind == "AA" and "MOTIF" in obj.info:
         motifs = obj.info["AA_ID"].astype(str).str.startswith("MOTIF_")

@@ -418,7 +418,7 @@ def build_survival_table(
 
 
 def prepare_analysis(geno, pheno, covar=None, *,
-                     kind="AA", simple_qc=True, maf_filter=None, verbose=False):
+                     kind="AA", simple_qc=True, maf_filter=None, verbose=False, variant_ids=None):
     """Align samples and filter genotype features before analysis."""
     
 
@@ -438,8 +438,11 @@ def prepare_analysis(geno, pheno, covar=None, *,
         geno = _qc_count(geno, minor=kind in ("HLA", "SNP"))
     if verbose and (simple_qc or maf_filter is not None):
         qc = "MAF filtering" if maf_filter is not None else "Minimum Allele Count QC"
-        print(f"{kind} {qc}: dropped {len(marker_ids) - len(geno)} of "
-              f"{len(marker_ids)} features; {len(geno)} remaining.", flush=True)
+        variants = variant_ids if variant_ids is not None else pd.Series(marker_ids, index=marker_ids)
+        total = variants.nunique()
+        remaining = variants.loc[geno.index].nunique()
+        print(f"{kind} {qc}: dropped {total - remaining} of "
+              f"{total} variants; {remaining} remaining.", flush=True)
     pheno = df["Y"]
     if covar is not None:
         covar = df[covar.columns]
