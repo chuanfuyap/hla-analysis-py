@@ -70,24 +70,37 @@ def _check_marker(mask, label):
 
 
 def _check_AA_selection(info, select):
-    """Check AA selections and return marker details, allowing one residue per gene and position."""
+    """Check AA selections, allowing one residue or all residues at a position."""
     if not {"GENE", "AA_POS"}.issubset(info):
         raise ValueError("AA info must contain GENE and AA_POS.")
     residues = _get_residue_labels(info)
     selected = []
+    all_positions = set()
     if isinstance(select, dict):
         if not select:
             raise ValueError("select must not be empty.")
         for gene, positions in select.items():
             if not isinstance(gene, str) or not isinstance(positions, dict) or not positions:
                 raise ValueError("AA shorthand must map genes to position/residue dictionaries.")
+            seen_positions = set()
             for position, residue in positions.items():
                 position = _position(position)
-                if not isinstance(residue, str) or len(residue) != 1:
-                    raise ValueError("Select one residue character per AA position.")
+                if position in seen_positions:
+                    raise ValueError(f"Select {gene} position {position} only once.")
+                seen_positions.add(position)
+                if not isinstance(residue, str) or (residue != "all" and len(residue) != 1):
+                    raise ValueError("Select one residue character or 'all' per AA position.")
                 mask = info.GENE.astype(str).eq(gene) & info.AA_POS.astype(str).eq(position)
-                row = _check_marker(mask & residues.eq(residue), f"{gene} {position} {residue}")
-                selected.append((row, residue))
+                if residue == "all":
+                    labels = residues[mask & residues.str.len().eq(1)].unique()
+                    if not len(labels):
+                        raise ValueError(f"No stored residues at {gene} position {position}.")
+                    all_positions.add((gene, position))
+                else:
+                    labels = [residue]
+                for label in labels:
+                    row = _check_marker(mask & residues.eq(label), f"{gene} {position} {label}")
+                    selected.append((row, label))
     else:
         for marker in _check_marker_ids(select):
             row = _check_marker(info.index.astype(str) == marker, marker)
@@ -102,11 +115,13 @@ def _check_AA_selection(info, select):
             raise ValueError(f"{info.index[row]} does not identify a single residue.")
         key = (str(gene), str(position))
         # Different full IDs can still describe the same biological position.
-        if key in seen:
+        if key in seen and key not in all_positions:
             raise ValueError(f"Select only one residue at {gene} position {position}.")
         seen.add(key)
-        features.append((row, f"{gene}_{position}_{residue}",
-                         dict(marker=str(info.index[row]), gene=str(gene), position=str(position), residue=residue)))
+        details = dict(marker=str(info.index[row]), gene=str(gene), position=str(position), residue=residue)
+        if key in all_positions:
+            details["reference_group"] = f"{gene}_{position}"
+        features.append((row, f"{gene}_{position}_{residue}", details))
     return features
 
 
@@ -170,32 +185,45 @@ def _extract_HLA_AA(data, kind, select):
 
 
 def _extract_motif(data, select):
-    """Extract one selected motif dosage per gene from the built motif outputs."""
+    """Extract one motif or all motifs per gene from built motif outputs."""
     if not isinstance(data, dict) or not data or not isinstance(select, dict) or set(data) != set(select):
         raise ValueError("Motif data and select must be dictionaries with the same gene keys.")
     parts, features = [], {}
     for gene, source in data.items():
         motif = select[gene]
         if not isinstance(gene, str) or not isinstance(motif, str) or not motif:
-            raise ValueError("Each gene must have one selected motif sequence.")
-        name = f"{gene}_{motif}"
+            raise ValueError("Each gene must select one motif sequence or 'all'.")
         if isinstance(source, pd.DataFrame):
             if source.attrs.get("gene") != gene:
                 raise ValueError(f"Motif dataframe for {gene} needs matching gene metadata from its builder.")
-            if not source.columns.is_unique or motif not in source:
+            if not source.columns.is_unique or (motif != "all" and motif not in source):
                 raise ValueError(f"Unknown or duplicate motif {motif} for {gene}.")
-            dosage = pd.to_numeric(source[motif], errors="raise").copy()
-            dosage.index = sample_index(dosage.index, source=gene)
-            details = dict(gene=gene, motif=motif, positions=source.attrs.get("positions"))
+            motifs = list(source.columns) if motif == "all" else [motif]
         else:
             geno, info = _get_hladata(source, "AA")
             if not {"GENE", "MOTIF"}.issubset(info) or not info.GENE.astype(str).eq(gene).all():
                 raise ValueError(f"Expected a built motif HLAdata object for {gene}.")
-            row = _check_marker(info.MOTIF.eq(motif), f"{gene} motif {motif}")
-            dosage = _get_dosage(geno, info, row, source.type)
-            details = dict(gene=gene, motif=motif, marker=str(info.index[row]), positions=info.iloc[row].get("AA_POS"))
-        parts.append((gene, dosage.to_frame(name)))
-        features[name] = dict(kind="motif", **details)
+            motifs = list(info.MOTIF) if motif == "all" else [motif]
+        if not motifs:
+            raise ValueError(f"No stored motifs for {gene}.")
+        columns = {}
+        for label in motifs:
+            if not isinstance(label, str) or not label:
+                raise ValueError(f"Motif sequences for {gene} must be nonempty strings.")
+            name = f"{gene}_{label}"
+            if isinstance(source, pd.DataFrame):
+                dosage = pd.to_numeric(source[label], errors="raise").copy()
+                dosage.index = sample_index(dosage.index, source=gene)
+                details = dict(gene=gene, motif=label, positions=source.attrs.get("positions"))
+            else:
+                row = _check_marker(info.MOTIF.eq(label), f"{gene} motif {label}")
+                dosage = _get_dosage(geno, info, row, source.type)
+                details = dict(gene=gene, motif=label, marker=str(info.index[row]), positions=info.iloc[row].get("AA_POS"))
+            if motif == "all":
+                details["reference_group"] = gene
+            columns[name] = dosage
+            features[name] = dict(kind="motif", **details)
+        parts.append((gene, pd.DataFrame(columns)))
     return parts, features
 
 
@@ -212,7 +240,8 @@ def model_dataframe(data, *, kind, select, covar=None, y=None,
         One feature type to extract.
     select : list or dict
         Full AA marker IDs, gene/position/residue dictionaries, or stored HLA
-        IDs. For motifs, map each gene to one selected sequence.
+        IDs. Use 'all' as a position's residue to include every stored residue.
+        For motifs, map each gene to one sequence or 'all' for its built motifs.
     covar : pandas.DataFrame, optional
         Covariates indexed by IID or containing an IID column. Phenotype
         and interaction variables can be included in this table.
@@ -231,6 +260,9 @@ def model_dataframe(data, *, kind, select, covar=None, y=None,
         Selected dosages and covariate columns indexed by IID. Source details
         and merge counts are in attrs['features'] and attrs['sample_summary'].
         Feature details include AF, MAF and the number of observed samples.
+        For 'all' groups, attrs['references'] records the column with the largest
+        total dosage on the returned samples. Ties use stored order; groups
+        with no observed copies have no reference. Reference columns are retained.
         Values are not recoded, scaled or filtered by frequency.
     """
     if kind not in ("AA", "HLA", "motif"):
@@ -283,7 +315,18 @@ def model_dataframe(data, *, kind, select, covar=None, y=None,
         af = _af_from_col(dosage)
         details.update(af=af, maf=float(np.minimum(af, 1 - af)),
                        n_observed=int(dosage.notna().sum()))
-    model_df.attrs = dict(features=features, sample_summary=summary)
+    groups = {}
+    for name, details in features.items():
+        if "reference_group" in details:
+            groups.setdefault(details["reference_group"], []).append(name)
+    references = {}
+    for group, columns in groups.items():
+        counts = model_df[columns].sum(axis=0)
+        reference = counts.idxmax() if counts.max() > 0 else None
+        references[group] = reference
+        for name in columns:
+            features[name]["is_reference"] = name == reference
+    model_df.attrs = dict(features=features, sample_summary=summary, references=references)
     if verbose:
         print(f"Samples: {samples}; {len(sample_ids)} before removing missing values.")
         for source, counts in summary["inputs"].items():
@@ -306,4 +349,9 @@ def model_dataframe(data, *, kind, select, covar=None, y=None,
             if details["n_observed"] != len(model_df):
                 message += f"; {details['n_observed']} observed samples"
             print(message + ".")
+        for group, reference in references.items():
+            if reference is None:
+                print(f"{group}: no reference category; no observed copies.")
+            else:
+                print(f"{group}: reference category {reference} (column retained).")
     return model_df

@@ -261,7 +261,8 @@ model_df = hp.model_dataframe(
 )
 ```
 
-For `kind="AA"`, choose one residue per position across any number of genes.
+For `kind="AA"`, choose one residue per position across any number of genes,
+or use `select={"DRB1": {11: "all"}}` to include every stored residue at a position.
 You can also supply a list of full residue marker IDs from `hladat.AA.info.index`.
 For `kind="HLA"`, supply a list of allele IDs from `hladat.HLA.info`'s AA_ID columns; there is no
 limit on alleles per gene.
@@ -283,7 +284,19 @@ model_df = hp.model_dataframe(
 ```
 
 Add other genes to both dictionaries to combine their selected motifs. Built
-motif dataframes returned with `output="dataframe"` work too.
+motif dataframes returned with `output="dataframe"` work too. Use
+`select={"DRB1": "all"}` to include every motif for the positions already built.
+
+For each `"all"` group, the reference is the category with the largest total dosage
+on the returned samples. Its column is kept, printed with `verbose=True`, and
+recorded in `model_df.attrs["references"]`.
+
+To remove them:
+
+```python
+drop_ref = [column for column in model_df.attrs["references"].values() if column is not None]
+model_df = model_df.drop(columns=drop_ref)
+```
 
 Samples are matched by IID, using the shared samples by default. Use
 `samples="union"` to keep all sample IDs, or `dropna=True` to remove incomplete
