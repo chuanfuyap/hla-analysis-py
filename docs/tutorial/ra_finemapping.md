@@ -45,7 +45,7 @@ hladat = hp.read_plink(
     simpleQC=True,
 )
 
-hladat.maf_filter(0.05) # further QC on MAF
+aa_qc = hladat.maf_filter(0.05) # further QC on MAF if only interested in generating QCed data
 ```
 
 Use the imputation quality field available in your dataset. Here, `R2` is used as an example.
@@ -104,7 +104,7 @@ The phenotype is coded as 0 for controls and 1 for cases. Sample IDs should be c
 Configure the analysis to use logistic regression.
 
 ```python
-cfg = hp.stats.StandardConfig(
+cfg = hp.StandardConfig(
     model_type="logit",
     n_jobs=6,
 )
@@ -115,12 +115,13 @@ cfg = hp.stats.StandardConfig(
 First, perform an amino acid association analysis across all available HLA genes to identify the strongest association signals.
 
 ```python
-results = hp.stats.analyse(
+results = hp.analyse(
     hladat,
     cfg,
     kind="AA",
     y=y,
     covar=covar,
+    maf_filter=0.05 # filter on 5% AF otherwise it will apply minimum 10 allele count by default.
 )
 ```
 
