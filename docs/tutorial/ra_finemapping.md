@@ -39,13 +39,12 @@ The complete classical HLA allele dosage panel should be retained for motif cons
 hladat = hp.read_plink(
     "imputed",
     format="pgen",
-    load_types=("AA",),
+    load_types=("AA",), # if left blank loads all HLA, SNP and AA. 
     pvar_R2_column="R2",
     R2_minimum=0.8,
-    simpleQC=True,
 )
 
-aa_qc = hladat.maf_filter(0.05) # further QC on MAF if only interested in generating QCed data
+aa_qc = hladat.maf_filter(0.05) # QC on AF if only interested in generating QCed data
 ```
 
 Use the imputation quality field available in your dataset. Here, `R2` is used as an example.
