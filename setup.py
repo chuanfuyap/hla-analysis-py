@@ -25,7 +25,7 @@ def get_version(rel_path: str) -> str:
 
 setup(name="hla-hapy",
       version=get_version("hapy/__init__.py"),
-      description='Tools to HLA analysis in genomics studies.',
+      description="Python package for HLA genetic association analysis and amino acid fine-mapping.",
       author='Chuan Fu Yap',
       author_email='yapchuanfu@gmail.com',
       license='GNU GPLv3',

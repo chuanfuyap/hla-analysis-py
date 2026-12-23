@@ -1,6 +1,9 @@
 ---
 icon: lucide/dna
+title: HLA Genetic Association Analysis
+description: Perform classical HLA allele, amino acid omnibus, residue-level and SNP association tests, conditional association analysis and linkage disequilibrium analysis in Python.
 ---
+
 # HLA Association analyses
 
 ## Analysis quality control

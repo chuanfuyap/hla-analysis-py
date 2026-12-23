@@ -1,6 +1,9 @@
 ---
 icon: lucide/layers
+title: HLA Genetic Association Meta-Analysis
+description: Combine HLA allele, amino acid and genetic interaction association results across independent cohorts using inverse-variance weighting and weighted Stouffer's method.
 ---
+
 # Meta-analysis
 
 Sharing individual-level genetic data is not always possible due to privacy, 

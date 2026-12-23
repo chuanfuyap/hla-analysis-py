@@ -1,6 +1,9 @@
 ---
 icon: lucide/download
+title: Installing hapy
+description: Install and configure hapy using pip within a dedicated Conda environment for HLA genetic association analysis in Python.
 ---
+
 # Installation
 
 We recommend installing hapy in a dedicated Conda environment to avoid dependency conflicts.

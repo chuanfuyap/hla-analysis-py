@@ -1,7 +1,10 @@
 ---
 hide: toc
 icon: lucide/house
+title: HLA Association Analysis and Fine-Mapping
+description: An open-source Python package for HLA genetic association analysis, amino acid fine-mapping and immunogenetics.
 ---
+
 # hapy
 
 A Python framework for HLA association analysis and fine-mapping in immunogenetic studies.
@@ -12,13 +15,16 @@ hapy is a Python package for downstream analysis of imputed and directly typed H
 
 ## Features
 
-- HLA allele to amino acid mapping
-- Allele and amino acid association analysis
-- Stepwise conditional analysis
-- Linkage disequilibrium analysis
-- HLA-Env and HLA–SNP interaction analysis
-- Meta-analysis
-- Visualisation
+## Features
+
+- [HLA allele to amino acid mapping](allele_mapping.md)
+- [Allele and amino acid association analysis](association.md)
+- [Stepwise conditional analysis](stepwise.md)
+- [Linkage disequilibrium analysis](association.md#amino-acid-linkage-disequilibrium-ld)
+- [HLA-Env and HLA–SNP interaction analysis](interaction.md)
+- [Survival analysis](survival.md)
+- [Meta-analysis](meta_analysis.md)
+- [Visualisation](visualisation.md)
 
 ## Getting started
 

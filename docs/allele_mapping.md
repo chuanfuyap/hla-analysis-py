@@ -1,6 +1,9 @@
 ---
 icon: lucide/replace
+title: HLA Allele to Amino Acid Mapping
+description: Convert HLA allele calls into amino acid genotypes, dosages and phased motifs using IPD-IMGT/HLA reference sequences.
 ---
+
 # Mapping HLA alleles
 
 ## HLA allele calls to amino acid genotypes

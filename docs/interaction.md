@@ -1,6 +1,9 @@
 ---
 icon: lucide/network
+title: HLA Genetic and Environmental Interaction Analysis
+description: Perform pairwise and omnibus gene–gene and gene–environment interaction tests involving HLA alleles, amino acids, SNPs and covariates.
 ---
+
 # Interaction analysis
 
 Beyond main-effect association testing, exploring interactions between genetic 

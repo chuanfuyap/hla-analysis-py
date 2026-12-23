@@ -1,6 +1,9 @@
 ---
 icon: lucide/chart-no-axes-combined
+title: HLA Genetic Association Visualisation
+description: Visualise HLA amino acid association results using position-level Manhattan plots, interaction scatter plots and heatmaps.
 ---
+
 # Results Visualisation
 
 Visualisation plays an important role in genetic association studies, helping 

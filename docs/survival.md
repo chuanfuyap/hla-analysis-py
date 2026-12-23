@@ -1,6 +1,9 @@
 ---
 icon: lucide/database
+title: HLA Survival Analysis
+description: Investigate associations between HLA genetic variation and time-to-event outcomes using Cox proportional hazards regression with static and time-varying covariates.
 ---
+
 # Survival analysis
 
 While conventional genetic association analyses investigate whether genetic variation 

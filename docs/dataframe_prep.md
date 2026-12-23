@@ -1,6 +1,9 @@
 ---
 icon: lucide/database
+title: HLA Genotype Data Preparation
+description: Load, filter and prepare HLA allele, amino acid and SNP genotype data from PLINK, Beagle and HLA imputation outputs.
 ---
+
 # Data preparation
 
 ## The `HLAdata` object

@@ -12,7 +12,7 @@ site_description: >
   fine-mapping, conditional analysis, genetic interactions,
   survival analysis and meta-analysis.
 site_author: Chuan Fu Yap
-site_url: https://hapy.readthedocs.io/
+site_url: https://hapy.readthedocs.io/en/latest/
 
 extra:
   social:
