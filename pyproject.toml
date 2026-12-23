@@ -1,3 +1,17 @@
 [build-system]
 requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
+
+keywords = [
+    "HLA",
+    "MHC",
+    "immunogenetics",
+    "statistical genetics",
+    "bioinformatics",
+    "GWAS",
+    "genetic association",
+    "amino acid",
+    "fine-mapping",
+    "conditional analysis",
+    "meta-analysis"
+]

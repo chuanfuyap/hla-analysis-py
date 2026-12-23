@@ -1,4 +1,5 @@
-site_name: hapy
+site_name: "hapy – HLA Genetic Association Analysis in Python"
+
 docs_dir: docs
 extra_css:
   - stylesheets/extra.css
@@ -6,8 +7,10 @@ repo_url: https://github.com/chuanfuyap/hla-analysis-py
 repo_name: chuanfuyap/hla-analysis-py
 
 site_description: >
-  A Python framework for statistical analysis of
-  human leukocyte antigen (HLA) genetic variation.
+  An open-source Python framework for human leukocyte
+  antigen (HLA) genetic association analysis, amino acid
+  fine-mapping, conditional analysis, genetic interactions,
+  survival analysis and meta-analysis.
 site_author: Chuan Fu Yap
 site_url: https://hapy.readthedocs.io/
 
