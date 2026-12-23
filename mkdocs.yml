@@ -46,6 +46,7 @@ theme:
     - navigation.expand
     - content.code.copy
     - toc.follow
+    - content.action.copy
 
 markdown_extensions:
   - pymdownx.arithmatex:
@@ -57,6 +58,27 @@ markdown_extensions:
 
 plugins:
   - search
+  - llmstxt:
+      full_output: llms-full.txt
+      sections:
+        Getting Started:
+          - index.md
+          - installation.md
+        User Guide:
+          - dataframe_prep.md
+          - allele_mapping.md
+          - association.md
+          - stepwise.md
+          - interaction.md
+          - survival.md
+          - meta_analysis.md
+          - visualisation.md
+        Tutorials:
+          - tutorial/*.md
+        API Reference:
+          - api/*.md
+        Citation:
+          - citation.md
   - mkdocstrings:
       handlers:
         python:

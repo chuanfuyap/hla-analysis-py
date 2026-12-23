@@ -430,7 +430,17 @@ def prepare_analysis(geno, pheno, covar=None, *,
     # Overlapping names would make genotype selection ambiguous.
     if not df.columns.is_unique:
         raise ValueError("Genotype, phenotype and covariate names must be unique.")
+    n_before = len(df)
     df = df.dropna()
+    n_dropped = n_before - len(df)
+
+    if verbose:
+        print(
+            f"Sample QC: dropped {n_dropped:,} of {n_before:,} samples "
+            f"due to missing data ({n_dropped / n_before:.2%}); "
+            f"{len(df):,} remaining.",
+            flush=True
+        )
     geno = df[marker_ids].T
     if maf_filter is not None:
         geno = _qc_prob(geno, maf_filter, preserve_missing=True)
